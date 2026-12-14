@@ -1,0 +1,37 @@
+"""Bracket progression: replaces last season's print-based semifinal scripts."""
+from app.services.bracket_service import BracketService
+
+
+def _teams():
+    standings = [{'team_id': str(i), 'name': f'T{i}', 'wins': w, 'points_for': pf}
+                 for i, w, pf in [(1, 4, 1600), (2, 4, 1700), (3, 5, 1650),
+                                  (4, 6, 1500), (5, 6, 1800), (6, 7, 1900),
+                                  (7, 9, 2000), (8, 10, 2100)]]
+    return BracketService().get_waffle_bowl_teams(standings)
+
+
+def _scores(week, points):
+    return {'week': week, 'matchups': [{'status': 'postevent'}],
+            'team_scores': {tid: {'team_id': tid, 'points': p, 'week': week}
+                            for tid, p in points.items()}}
+
+
+def test_seeds_worst_record_first_then_lower_points():
+    assert [t['team_id'] for t in _teams()] == ['1', '2', '3', '4', '5', '6']
+
+
+def test_better_qf_loser_plays_seed_1_and_sf_losers_meet_in_final():
+    svc = BracketService()
+    b = svc.create_bracket_structure(_teams(), current_week=17)
+    # QF (week 15): 3 v 6 and 4 v 5. Seeds 3 and 5 lose.
+    b = svc.update_bracket_with_results(
+        b, _scores(15, {'3': 90, '6': 120, '4': 130, '5': 100}), current_week=17)
+    sf = b['rounds']['semifinals']['matchups']
+    # Seed 5 had the better season, so it gets seed 1 (SF2); seed 3 gets seed 2.
+    assert (sf[0]['team1']['team_id'], sf[0]['team2']['team_id']) == ('3', '2')
+    assert (sf[1]['team1']['team_id'], sf[1]['team2']['team_id']) == ('5', '1')
+    # SF (week 16): 3 and 1 lose -> final is 3 v 1; lower score is last place.
+    b = svc.update_bracket_with_results(
+        b, _scores(16, {'3': 80, '2': 110, '5': 120, '1': 70}), current_week=17)
+    final = b['rounds']['finals']['matchup']
+    assert {final['team1']['team_id'], final['team2']['team_id']} == {'3', '1'}

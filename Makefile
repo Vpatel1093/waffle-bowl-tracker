@@ -1,4 +1,4 @@
-.PHONY: up down build logs shell flask-shell dev deploy refresh-tokens test-bracket test-real verify-bracket
+.PHONY: up down build logs shell flask-shell dev deploy refresh-tokens test verify-bracket
 
 dev:
 	docker compose up --build
@@ -30,13 +30,8 @@ deploy:
 	@chmod +x ./scripts/deploy-to-fly.sh
 	@./scripts/deploy-to-fly.sh
 
-test-bracket:
-	@echo "Running bracket logic mock tests..."
-	@python test_semifinals_fix.py || echo "No mock test file found"
-
-test-real:
-	@echo "Testing bracket logic with real Yahoo data..."
-	@docker compose exec -T app python test_semifinals_real.py || echo "Make sure Docker is running: make dev"
+test:
+	@python -m pytest tests
 
 verify-bracket:
 	@echo "Quick bracket verification with current data..."

@@ -35,7 +35,7 @@ class Config:
     # League Configuration
     LEAGUE_ID = os.getenv('LEAGUE_ID')
     WAFFLE_BOWL_TEAMS = int(os.getenv('WAFFLE_BOWL_TEAMS', 6))
-    CACHE_LIVE_SCORES = int(os.getenv('CACHE_LIVE_SCORES', 120))  # seconds
+    CACHE_LIVE_SCORES = int(os.getenv('CACHE_LIVE_SCORES', 60))  # seconds
 
 
 class DevelopmentConfig(Config):

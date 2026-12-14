@@ -60,8 +60,17 @@ def get_complete_bracket():
         for week in weeks_to_fetch:
             scoreboard = yahoo.get_scoreboard(week)
             if scoreboard:
-                # Teams missing from the Yahoo scoreboard get points from
-                # yahoo.get_team_points inside update_bracket_with_results.
+                # Waffle points = sum of starters' player points, all 6 rosters
+                # in one call. Yahoo shows 0 team points for teams with no Yahoo
+                # playoff matchup (all 6 in 2025), so team totals can't be used.
+                rosters = yahoo.get_team_rosters([t['team_id'] for t in waffle_teams], week)
+                for tid, roster in rosters.items():
+                    scoreboard['team_scores'][tid] = {
+                        'team_id': tid,
+                        'points': sum(p['points'] for p in roster.get('players', [])
+                                      if p.get('selected_position') != 'BN'),
+                        'week': week,
+                    }
                 # Update bracket with this week's results
                 # This will progressively update QF, then SF, then Final
                 bracket = bracket_svc.update_bracket_with_results(

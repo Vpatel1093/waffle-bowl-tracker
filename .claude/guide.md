@@ -264,6 +264,23 @@ When working with Yahoo Fantasy Sports API via yfpy:
 
 **Always check the yfpy models documentation** at https://yfpy.uberfastman.com/models/
 
+**Playoff weeks (15-17): use roster sums for waffle scores.**
+- Yahoo reports 0 team points (scoreboard and `teams/stats`) for teams with no
+  Yahoo playoff matchup. In 2025 that was all 6 waffle teams, every playoff week.
+- Player points on rosters stay correct, so sum the starters (not `BN`).
+- `league/{key}/teams;team_keys=a,b,c/roster;week=N/players/stats` returns all 6
+  rosters in ONE call (`YahooService.get_team_rosters`).
+- Checked against the finished 2025 playoffs: the app reproduced every score and
+  loser, ending with Sentient Extinction in last place.
+
+**Standings freeze at the end of the regular season.**
+- In the playoffs, `wins`, `losses` and `points_for` stay at their week-14 values;
+  only `rank` changes. Seeding from live standings is therefore safe all postseason.
+
+**Yahoo access (2026):** OAuth apps need Yahoo approval. Until then the app uses
+`YAHOO_COOKIES` against `pub-api-ro.fantasysports.yahoo.com` (see README).
+Keep call volume low: one live roster call per refresh, the scoreboard only for status.
+
 ### Performance Issues
 
 **Problem**: Too many log messages showing service initialization

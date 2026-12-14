@@ -40,7 +40,7 @@
         <div
             id="bracket-container"
             hx-get="/api/bracket/refresh"
-            hx-trigger="load, every 60s [document.visibilityState === 'visible'], visibilitychange[document.visibilityState === 'visible'] from:document"
+            hx-trigger="load, every 30s [document.visibilityState === 'visible'], visibilitychange[document.visibilityState === 'visible'] from:document"
             hx-swap="innerHTML transition:true"
             hx-indicator="#loading-indicator"
             class="bg-white rounded-lg shadow-md p-6 min-h-[400px]"

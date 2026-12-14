@@ -258,11 +258,11 @@ This is not an official API. It can stop working without notice.
 | `SEASON` | Override the NFL season year (Jan/Feb count as the prior season) | auto |
 | `LEAGUE_ID` | Yahoo Fantasy league ID | Required |
 | `WAFFLE_BOWL_TEAMS` | Number of teams in bracket | `6` |
-| `CACHE_LIVE_SCORES` | Live-week cache time in seconds. Higher = fewer Yahoo calls | `120` |
+| `CACHE_LIVE_SCORES` | Live-week cache time in seconds. Higher = fewer Yahoo calls | `60` |
 
 ### Cache Strategy
 
-- **Live scores**: 120 seconds (configurable via `CACHE_LIVE_SCORES`)
+- **Live scores**: 60 seconds, one Yahoo call for all 6 waffle rosters (configurable via `CACHE_LIVE_SCORES`)
 - **Standings**: 15 minutes
 - **Rosters and scoreboards**: live TTL for the current week, 24 hours for last week, 7 days for older weeks
 

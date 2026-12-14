@@ -49,6 +49,80 @@ def nfl_season_for(today) -> int:
     return today.year - 1 if today.month < 3 else today.year
 
 
+def roster_from_players(team_id, week, roster_data) -> Dict:
+    """Roster dict (starters in lineup order, then bench) from yfpy players."""
+    def to_str(val):
+        if isinstance(val, bytes):
+            return val.decode('utf-8')
+        return str(val) if val is not None else ''
+
+    team_name = f'Team {team_id}'
+    manager_name = 'Unknown'
+
+    # YFPY returns a list of players directly
+    players = []
+    if isinstance(roster_data, list):
+        for player in roster_data:
+            player_points = 0.0
+            if hasattr(player, 'player_points') and hasattr(player.player_points, 'total'):
+                player_points = float(player.player_points.total)
+
+            player_name = 'Unknown'
+            if hasattr(player, 'name'):
+                if hasattr(player.name, 'full'):
+                    player_name = to_str(player.name.full)
+                else:
+                    player_name = to_str(player.name)
+
+            selected_position = 'BN'
+            if hasattr(player, 'selected_position'):
+                if hasattr(player.selected_position, 'position'):
+                    selected_position = to_str(player.selected_position.position)
+                else:
+                    selected_position = to_str(player.selected_position)
+
+            players.append({
+                'player_id': to_str(player.player_id) if hasattr(player, 'player_id') else '',
+                'name': player_name,
+                'position': to_str(player.display_position) if hasattr(player, 'display_position') else 'N/A',
+                'team': to_str(player.editorial_team_abbr) if hasattr(player, 'editorial_team_abbr') else 'N/A',
+                'selected_position': selected_position,
+                'points': player_points
+            })
+
+    # Sort players: starters in lineup order, then bench
+    # Lineup order: QB, WR, WR, RB, RB, TE, W/R/T, K, DEF, BN
+    position_order = {
+        'QB': 0,
+        'WR': 1,
+        'RB': 3,
+        'TE': 5,
+        'W/R/T': 6,
+        'FLEX': 6,  # Some leagues use FLEX instead of W/R/T
+        'K': 7,
+        'DEF': 8,
+        'BN': 9,
+        'IR': 10  # Injured reserve at the end
+    }
+
+    def sort_key(p):
+        pos = p['selected_position']
+        # Get position order, default to 99 for unknown positions
+        order = position_order.get(pos, 99)
+        # Secondary sort by name for same positions (e.g., multiple WRs)
+        return (order, p['name'])
+
+    players.sort(key=sort_key)
+
+    return {
+        'team_id': to_str(team_id),
+        'name': team_name,
+        'manager': manager_name,
+        'players': players,
+        'week': week
+    }
+
+
 class YahooService:
     """Wrapper around YFPY with caching and error handling."""
 
@@ -59,7 +133,7 @@ class YahooService:
             league_id: Yahoo Fantasy league ID (from env if not provided)
         """
         self.league_id = league_id or os.getenv('LEAGUE_ID')
-        self.cache_live_scores = int(os.getenv('CACHE_LIVE_SCORES', 120))
+        self.cache_live_scores = int(os.getenv('CACHE_LIVE_SCORES', 60))
 
         # SEASON env var overrides the date-based guess
         self.season = int(os.getenv('SEASON') or nfl_season_for(datetime.now()))
@@ -201,7 +275,9 @@ class YahooService:
         current_week = self.get_current_week()
         week = week or current_week
 
-        cache_timeout = ttl_for_week(week, current_week, self.cache_live_scores)
+        # Live waffle points come from get_team_rosters (roster sums), so the
+        # scoreboard is only read for matchup status: 10 min is enough.
+        cache_timeout = ttl_for_week(week, current_week, max(self.cache_live_scores, 600))
 
         cache_key = f'scoreboard_{self.league_id}_{week}'
 
@@ -260,6 +336,47 @@ class YahooService:
             return None
 
 
+    def get_team_rosters(self, team_ids, week: int) -> Dict[str, Dict]:
+        """Rosters for several teams in ONE Yahoo call, cached per team.
+
+        This is the live score source for waffle teams. Yahoo reports 0 team
+        points for teams with no Yahoo playoff matchup (checked on the 2025
+        season, weeks 15-17), but player points stay correct, so sum them.
+        Shares get_team_roster's cache, so popups cost no extra call.
+        """
+        if not self.yf_query:
+            return {}
+        current_week = self.get_current_week()
+        ttl = ttl_for_week(week, current_week, self.cache_live_scores)
+        result, need = {}, []
+        for tid in sorted({str(t) for t in team_ids}, key=lambda t: int(t) if t.isdigit() else 0):
+            cached = cache.get(f'roster_{self.league_id}_{tid}_{week}')
+            if cached is not None:
+                result[tid] = cached
+            else:
+                need.append(tid)
+        if not need:
+            return result
+        league_key = self.yf_query.get_league_key()
+        keys = ','.join(f'{league_key}.t.{tid}' for tid in need)
+        try:
+            teams = self.yf_query.query(
+                f"https://fantasysports.yahooapis.com/fantasy/v2/league/{league_key}/"
+                f"teams;team_keys={keys}/roster;week={week}/players/stats",
+                ["league", "teams"])
+        except Exception as e:
+            logger.error(f"Error fetching rosters {need} for week {week}: {e}")
+            return result
+        if not isinstance(teams, list):
+            teams = [teams]
+        for team in teams:
+            tid = team.team_id.decode('utf-8') if isinstance(team.team_id, bytes) else str(team.team_id)
+            players = getattr(getattr(team, 'roster', None), 'players', None) or []
+            roster = roster_from_players(tid, week, players)
+            cache.set(f'roster_{self.league_id}_{tid}_{week}', roster, timeout=ttl)
+            result[tid] = roster
+        return result
+
     def get_team_roster(self, team_id: str, week: int = None) -> Optional[Dict]:
         """Team roster with player points, cached by week status.
 
@@ -301,71 +418,7 @@ class YahooService:
             # Use get_team_roster_player_stats_by_week to get stats
             roster_data = self.yf_query.get_team_roster_player_stats_by_week(team_id, week)
 
-            team_name = f'Team {team_id}'
-            manager_name = 'Unknown'
-
-            # YFPY returns a list of players directly
-            players = []
-            if isinstance(roster_data, list):
-                for player in roster_data:
-                    player_points = 0.0
-                    if hasattr(player, 'player_points') and hasattr(player.player_points, 'total'):
-                        player_points = float(player.player_points.total)
-
-                    player_name = 'Unknown'
-                    if hasattr(player, 'name'):
-                        if hasattr(player.name, 'full'):
-                            player_name = to_str(player.name.full)
-                        else:
-                            player_name = to_str(player.name)
-
-                    selected_position = 'BN'
-                    if hasattr(player, 'selected_position'):
-                        if hasattr(player.selected_position, 'position'):
-                            selected_position = to_str(player.selected_position.position)
-                        else:
-                            selected_position = to_str(player.selected_position)
-
-                    players.append({
-                        'player_id': to_str(player.player_id) if hasattr(player, 'player_id') else '',
-                        'name': player_name,
-                        'position': to_str(player.display_position) if hasattr(player, 'display_position') else 'N/A',
-                        'team': to_str(player.editorial_team_abbr) if hasattr(player, 'editorial_team_abbr') else 'N/A',
-                        'selected_position': selected_position,
-                        'points': player_points
-                    })
-
-            # Sort players: starters in lineup order, then bench
-            # Lineup order: QB, WR, WR, RB, RB, TE, W/R/T, K, DEF, BN
-            position_order = {
-                'QB': 0,
-                'WR': 1,
-                'RB': 3,
-                'TE': 5,
-                'W/R/T': 6,
-                'FLEX': 6,  # Some leagues use FLEX instead of W/R/T
-                'K': 7,
-                'DEF': 8,
-                'BN': 9,
-                'IR': 10  # Injured reserve at the end
-            }
-
-            def sort_key(p):
-                pos = p['selected_position']
-                # Get position order, default to 99 for unknown positions
-                order = position_order.get(pos, 99)
-                # Secondary sort by name for same positions (e.g., multiple WRs)
-                return (order, p['name'])
-
-            players.sort(key=sort_key)
-
-            return {
-                'team_id': to_str(team_id),
-                'name': team_name,
-                'manager': manager_name,
-                'players': players,
-                'week': week
-            }
+            return roster_from_players(team_id, week, roster_data)
 
         except Exception as e:
             print(f"Error fetching roster for team {team_id}: {e}")
