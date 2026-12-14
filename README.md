@@ -28,7 +28,7 @@ The Waffle Bowl is a losers bracket where the **worst teams compete in the playo
 ### Prerequisites
 - Python 3.12+
 - Yahoo Fantasy Football league
-- Redis (for caching)
+- Redis (optional; without `REDIS_URL` the cache lives in process memory)
 
 ### 1. Yahoo Developer App Setup
 
@@ -177,7 +177,7 @@ fly apps destroy waffle-bowl-tracker --yes
 - No orphaned resources to manage
 - Re-authentication takes <5 minutes with the OAuth script
 
-**Note:** You'll need to re-authenticate with Yahoo next season, but this is simple with `./scripts/tokens/manual-oauth.sh`.
+**Note:** You'll need to re-authenticate with Yahoo next season, but this is simple with `make refresh-tokens`.
 
 ### Start of Next Season
 
@@ -197,7 +197,7 @@ fly apps destroy waffle-bowl-tracker --yes
 3. **Re-authenticate with Yahoo**
    ```bash
    # Run the manual OAuth script
-   ./scripts/tokens/manual-oauth.sh
+   make refresh-tokens
 
    # Push tokens to Fly
    ./scripts/tokens/push-to-fly.sh
@@ -222,9 +222,24 @@ fly apps destroy waffle-bowl-tracker --yes
 | Issue | Solution |
 |-------|----------|
 | League ID changed | Update `LEAGUE_ID` in `.env`, redeploy |
-| Need fresh OAuth tokens | Run `./scripts/tokens/manual-oauth.sh` and `./scripts/tokens/push-to-fly.sh` |
+| Need fresh OAuth tokens | Run `make refresh-tokens`, then `./scripts/tokens/push-to-fly.sh` |
 | Yahoo API changes | Update YFPY: `pip install --upgrade yfpy`, redeploy |
 | Playoff weeks shifted | App auto-detects weeks, but verify bracket timing in code |
+
+## Yahoo cookie mode (until Yahoo approves the app)
+
+Since mid-2026 Yahoo returns 403 "This application is not authorized" to OAuth apps that do not have Fantasy API approval. Until approval, the app can read the same data from Yahoo's read-only web API with a signed-in browser's cookies.
+
+- Set `YAHOO_COOKIES` to the `A1`, `A3`, `T` and `Y` cookies of a Yahoo login, as one `Cookie` header. With it set, the OAuth files are not used.
+- The cookies last about a year. They give access to the whole Yahoo account, so use an account you do not mind sharing with the server.
+- To copy them from a Chrome that runs with `--remote-debugging-port=9333` and is signed in to Yahoo:
+  ```
+  ./scripts/tokens/push-cookies-to-fly.sh
+  ```
+  The value goes to Fly through stdin and is never printed. Fly restarts the app with the new secret.
+- When Yahoo approves the app, run `flyctl secrets unset YAHOO_COOKIES` to go back to OAuth.
+
+This is not an official API. It can stop working without notice.
 
 ---
 
@@ -238,16 +253,18 @@ fly apps destroy waffle-bowl-tracker --yes
 | `YAHOO_CLIENT_SECRET` | Yahoo Developer app Client Secret | Required |
 | `YAHOO_ACCESS_TOKEN` | OAuth access token (from setup) | Required |
 | `YAHOO_REFRESH_TOKEN` | OAuth refresh token (from setup) | Required |
-| `REDIS_URL` | Redis connection URL | `redis://localhost:6379` |
+| `REDIS_URL` | Redis connection URL. Unset = in-process cache | unset |
+| `YAHOO_COOKIES` | Yahoo login cookie header (`A1=..; A3=..; T=..; Y=..`). Set = cookie mode (see below) | unset |
+| `SEASON` | Override the NFL season year (Jan/Feb count as the prior season) | auto |
 | `LEAGUE_ID` | Yahoo Fantasy league ID | Required |
 | `WAFFLE_BOWL_TEAMS` | Number of teams in bracket | `6` |
-| `CACHE_LIVE_SCORES` | Score cache time (seconds) | `30` |
+| `CACHE_LIVE_SCORES` | Live-week cache time in seconds. Higher = fewer Yahoo calls | `120` |
 
 ### Cache Strategy
 
-- **Live scores**: 30 seconds (configurable via `CACHE_LIVE_SCORES`)
-- **Standings**: 1 minute
-- **Rosters**: 15 minutes
+- **Live scores**: 120 seconds (configurable via `CACHE_LIVE_SCORES`)
+- **Standings**: 15 minutes
+- **Rosters and scoreboards**: live TTL for the current week, 24 hours for last week, 7 days for older weeks
 
 **Rate Limit Math**: With 15s cache:
 - 4 requests/minute × 60 minutes = 240 requests/hour
@@ -262,8 +279,8 @@ fly apps destroy waffle-bowl-tracker --yes
 # Install dev dependencies
 pip install pytest pytest-cov
 
-# Run tests
-pytest
+# Run tests (no Redis or Yahoo access needed)
+python -m pytest tests
 
 # With coverage
 pytest --cov=app
@@ -345,80 +362,3 @@ MIT License - feel free to use and modify!
 ---
 
 **May the odds be ever in your favor... or not. 🧇**
-
-# Waffle Bowl Tracker
-
-## Quick start (Docker)
-- Install Docker & Docker Compose.
-- Create a `.env` in the project root (see "Environment").
-- Foreground (attached): `make dev` — containers run in your terminal, logs stream here, and Ctrl+C stops the services.
-- Background (detached): `make up` — containers run in the background. Open a new terminal and run `make logs` to follow logs, and `make down` to stop/remove services.
-- The included `docker-compose.yml` runs the app + Redis and passes `.env` into the app via `env_file`.
-
-### Ports & protocol
-- The app listens on container port 8080 and the Makefile/compose maps it to host 8080 by default.
-- Use http://localhost:8080 unless you explicitly configure TLS inside the container.
-
-### Redis options
-- Compose (recommended): `docker compose` will create a `redis` service and the app will use `REDIS_HOST=redis` as configured in compose.
-- Host Redis: if you prefer the host machine's Redis, set `REDIS_HOST=host.docker.internal` (macOS/Windows) or use `--add-host=host.docker.internal:host-gateway` on Linux and set `REDIS_HOST` accordingly.
-
-### Environment variables and secrets
-- `docker compose` will read `.env` and `env_file` entries; the container will receive the variables set in `.env` automatically when you use these features.
-- If container logs show missing values (e.g. empty `client_id` in OAuth URL), ensure `.env` contains the required keys and is passed to the container (via `env_file` or `--env-file`).
-- Security: do NOT commit your real `.env` with secrets. Remove it from git history and rotate secrets if already committed.
-
-### Troubleshooting
-- "port is already allocated" -> something on the host is already using port 8080. Diagnose with:
-  - `docker ps`
-  - `sudo lsof -iTCP:8080 -sTCP:LISTEN -n -P` (macOS/Linux)
-  - Stop the conflicting process or change host mapping to e.g. `8081:8080` in compose or when running `docker run`.
-- Inspect container env:
-  - `docker compose exec app env | grep -i YAHOO`
-  - `docker compose logs -f` to watch
-
-### OAuth tokens and deployment (stateless — Option B)
-
-We use a stateless token workflow: the container entrypoint writes YFPY token files from environment secrets each time the container starts. This keeps deploys simple and avoids managing a persistent token volume.
-
-How ENTRYPOINT and CMD work
-- ENTRYPOINT is the image script (/docker-entrypoint.sh). It initializes token files from env/secrets and then execs the command arguments.
-- CMD in the Dockerfile provides default args (our CMD runs gunicorn). Docker runs: /docker-entrypoint.sh <CMD-args>, so the entrypoint does init and then starts the server.
-
-Recommended production flow (Fly)
-1. Ensure secrets are set in Fly (client creds + refresh token):
-   - flyctl secrets set \
-     YAHOO_CLIENT_ID=<id> \
-     YAHOO_CLIENT_SECRET=<secret> \
-     YAHOO_REFRESH_TOKEN=<refresh-token> \
-     -a <appname>
-2. Deploy or restart the app:
-   - fly deploy -a <appname>  (or fly apps restart <appname>)
-   - Or from this repo (convenience): FLY_APP=<appname> make deploy
-3. The entrypoint will write /root/.yf_token_store/token.json from the secrets and YFPY will refresh access tokens as needed during runtime.
-
-Local dev (Make)
-- Use `.env` for local values and run:
-  - make dev     # runs the same image/entrypoint + CMD locally
-- After editing `.env` restart:
-  - make down && make up --build
-
-Updating/rotating the refresh token
-- When you generate a new refresh token (interactive oauth setup):
-  1. Run locally: python -m app.utils.oauth_setup (opens browser; get new refresh token)
-  2. Update the platform secret (Fly) or `.env` locally:
-     - Fly: flyctl secrets set YAHOO_REFRESH_TOKEN=<new-refresh> -a <appname>
-     - Local: edit `.env` then restart compose
-  3. Redeploy/restart so entrypoint overwrites token.json with the new secret.
-
-Why this works without persisting token.json
-- YFPY uses the refresh token + client credentials to obtain fresh access tokens when needed. Those refreshed access tokens are written to token.json at runtime but are ephemeral if you don't mount a volume. On restart the entrypoint re-creates token.json from the authoritative secret (refresh token), and YFPY can refresh again. If the refresh token itself becomes invalid you must re-run the interactive oauth setup and update the secret.
-
-When to use a persistent token volume
-- If you want runtime-refreshed access tokens to survive container restarts (avoid re-refreshing on each restart), mount a persistent volume at `/root/.yf_token_store`. This adds operational complexity; for minimal infra choose the stateless approach.
-
-Quick verification
-- Inspect token in a running container:
-  - docker compose exec app cat /root/.yf_token_store/token.json
-- Check logs for successful init and token refresh messages:
-  - docker compose logs -f app

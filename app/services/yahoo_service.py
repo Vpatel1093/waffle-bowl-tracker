@@ -9,6 +9,45 @@ from app import cache
 
 logger = logging.getLogger(__name__)
 
+# Map season year to Yahoo game_id to avoid unnecessary API calls.
+# Reference: https://yfpy.uberfastman.com/ (or GET /fantasy/v2/game/nfl)
+SEASON_TO_GAME_ID = {
+    2026: 470,
+    2025: 461,
+    2024: 449,
+    2023: 423,
+    2022: 414,
+    2021: 406,
+    2020: 399,
+}
+
+
+def ttl_for_week(week: int, current_week: int, live_ttl: int) -> int:
+    """Cache TTL in seconds for data about a given week.
+
+    Weeks before last week are final (7 days). Last week can still get stat
+    corrections (24 hours). The current week is live (live_ttl).
+    """
+    if week < current_week - 1:
+        return 604800
+    if week < current_week:
+        return 86400
+    return live_ttl
+
+
+def manager_name(team) -> str:
+    """Manager nickname. yfpy fills team.managers (a list), not team.manager."""
+    for m in [getattr(team, 'manager', None), *(getattr(team, 'managers', None) or [])]:
+        nick = getattr(m, 'nickname', None)
+        if nick:
+            return nick.decode('utf-8') if isinstance(nick, bytes) else str(nick)
+    return 'Unknown'
+
+
+def nfl_season_for(today) -> int:
+    """NFL season year for a date. Jan-Feb games belong to the prior season."""
+    return today.year - 1 if today.month < 3 else today.year
+
 
 class YahooService:
     """Wrapper around YFPY with caching and error handling."""
@@ -20,21 +59,10 @@ class YahooService:
             league_id: Yahoo Fantasy league ID (from env if not provided)
         """
         self.league_id = league_id or os.getenv('LEAGUE_ID')
-        self.cache_live_scores = int(os.getenv('CACHE_LIVE_SCORES', 30))
+        self.cache_live_scores = int(os.getenv('CACHE_LIVE_SCORES', 120))
 
-        # Get current season (auto-detect from current year)
-        self.season = datetime.now().year
-
-        # Map season year to Yahoo game_id to avoid unnecessary API calls
-        # Reference: https://yfpy.uberfastman.com/
-        SEASON_TO_GAME_ID = {
-            2025: 461,
-            2024: 449,
-            2023: 423,
-            2022: 414,
-            2021: 406,
-            2020: 399,
-        }
+        # SEASON env var overrides the date-based guess
+        self.season = int(os.getenv('SEASON') or nfl_season_for(datetime.now()))
 
         # Get game_id for current season, default to None if not found
         # (yfpy will query to find it every api call so keep SEASON_TO_GAME_ID up to date)
@@ -50,8 +78,7 @@ class YahooService:
         auth_dir = Path.home() / '.yf_token_store'
 
         try:
-            # YFPY will read consumer credentials from private.json and tokens from oauth2.json
-            self.yf_query = YahooFantasySportsQuery(
+            query_kwargs = dict(
                 auth_dir=str(auth_dir),
                 league_id=self.league_id,
                 game_code='nfl',
@@ -59,12 +86,24 @@ class YahooService:
                 offline=False,
                 browser_callback=False  # Don't try to open browser in production
             )
+            cookies = os.getenv('YAHOO_COOKIES')
+            if cookies:
+                # Interim transport until Yahoo approves the app for OAuth
+                from app.services.cookie_query import CookieYahooQuery
+                logger.info("Using Yahoo cookie transport (pub-api-ro)")
+                self.yf_query = CookieYahooQuery(cookies, **query_kwargs)
+            else:
+                # YFPY reads consumer credentials from private.json and tokens from token.json
+                self.yf_query = YahooFantasySportsQuery(**query_kwargs)
+            if game_id:
+                # Otherwise yfpy fetches game metadata before every league call
+                self.yf_query.league_key = f"{game_id}.l.{self.league_id}"
         except Exception as e:
             print(f"⚠️  Warning: Could not initialize Yahoo API: {e}")
             print("Make sure you've run: python -m app.utils.oauth_setup")
             self.yf_query = None
 
-    @cache.memoize(timeout=60)  # 1 minute - standings change slowly
+    @cache.memoize(timeout=600)  # current_week changes once a week
     def get_league_info(self) -> Optional[Dict]:
         """Get league metadata.
 
@@ -94,7 +133,7 @@ class YahooService:
             print(f"Error fetching league info: {e}")
             return None
 
-    @cache.memoize(timeout=60)  # 1 minute
+    @cache.memoize(timeout=900)  # W-L changes only when games end; frozen in playoffs
     def get_league_standings(self) -> Optional[List[Dict]]:
         """Get current league standings.
 
@@ -129,7 +168,7 @@ class YahooService:
                         'team_id': to_str(team.team_id),
                         'team_key': to_str(team.team_key),
                         'name': to_str(team.name),
-                        'manager': to_str(team.manager.nickname) if hasattr(team, 'manager') and team.manager else 'Unknown',
+                        'manager': manager_name(team),
                         'wins': int(team.team_standings.outcome_totals.wins) if hasattr(team, 'team_standings') else 0,
                         'losses': int(team.team_standings.outcome_totals.losses) if hasattr(team, 'team_standings') else 0,
                         'ties': int(team.team_standings.outcome_totals.ties) if hasattr(team, 'team_standings') and hasattr(team.team_standings.outcome_totals, 'ties') else 0,
@@ -162,16 +201,7 @@ class YahooService:
         current_week = self.get_current_week()
         week = week or current_week
 
-        # Smart cache timeout based on week status
-        if week < current_week - 1:
-            # Week is fully complete (more than 1 week ago) - use 1 week cache
-            cache_timeout = 604800  # 7 days in seconds
-        elif week < current_week:
-            # Week just completed (last week) - use 24h cache for final score stability
-            cache_timeout = 86400  # 24 hours
-        else:
-            # Active week (current week or future) - use live scores cache
-            cache_timeout = self.cache_live_scores  # 30 seconds
+        cache_timeout = ttl_for_week(week, current_week, self.cache_live_scores)
 
         cache_key = f'scoreboard_{self.league_id}_{week}'
 
@@ -230,8 +260,25 @@ class YahooService:
             return None
 
 
-    @cache.memoize(timeout=900)  # 15 minutes
     def get_team_roster(self, team_id: str, week: int = None) -> Optional[Dict]:
+        """Team roster with player points, cached by week status.
+
+        The live week uses the same TTL as the scoreboard, so the head-to-head
+        popup totals stay in step with the bracket scores.
+        """
+        current_week = self.get_current_week()
+        week = week or current_week
+        cache_key = f'roster_{self.league_id}_{team_id}_{week}'
+        cached = cache.get(cache_key)
+        if cached is not None:
+            return cached
+        roster = self._fetch_team_roster(team_id, week)
+        if roster is not None:
+            cache.set(cache_key, roster,
+                      timeout=ttl_for_week(week, current_week, self.cache_live_scores))
+        return roster
+
+    def _fetch_team_roster(self, team_id: str, week: int = None) -> Optional[Dict]:
         """Get team roster for a specific week.
 
         Args:
@@ -326,76 +373,19 @@ class YahooService:
             traceback.print_exc()
             return None
 
-    @cache.memoize(timeout=15)  # 15 seconds for live scores
     def get_team_points(self, team_id: str, week: int) -> Optional[Dict]:
-        """Get team's total points for a specific week.
+        """Team's starter points for a week, from the cached roster.
 
-        This is useful for teams not in the scoreboard (eliminated from playoffs).
-
-        Args:
-            team_id: Team ID
-            week: Week number
-
-        Returns:
-            Dict with team points info or None if error
+        Used for teams not in the Yahoo scoreboard (no Yahoo playoff matchup).
+        Shares the roster cache, so it costs no extra Yahoo call.
         """
-        if not self.yf_query:
+        roster = self.get_team_roster(team_id, week)
+        if not roster:
             return None
-
-        try:
-            # Helper function for byte strings
-            def to_str(val):
-                if isinstance(val, bytes):
-                    return val.decode('utf-8')
-                return str(val) if val is not None else ''
-
-            # Get roster with player stats for the week
-            roster_stats = self.yf_query.get_team_roster_player_stats_by_week(team_id, week)
-
-            if not roster_stats:
-                return None
-
-            # Extract team name and sum player points
-            team_points = 0.0
-            team_name = f'Team {team_id}'
-
-            # Check if roster_stats is a list (YFPY returns list of players)
-            if isinstance(roster_stats, list):
-                for player in roster_stats:
-                    player_points = 0.0
-
-                    # Check if player is a starter (not on bench)
-                    selected_position = 'BN'
-                    if hasattr(player, 'selected_position'):
-                        if hasattr(player.selected_position, 'position'):
-                            selected_position = to_str(player.selected_position.position)
-                        else:
-                            selected_position = to_str(player.selected_position)
-
-                    # Try to get player points
-                    if hasattr(player, 'player_points'):
-                        if hasattr(player.player_points, 'total'):
-                            player_points = float(player.player_points.total)
-
-                    # Only count starters (not bench players)
-                    if selected_position != 'BN':
-                        team_points += player_points
-
-            # Handle if it's an object with roster
-            elif hasattr(roster_stats, 'name'):
-                team_name = to_str(roster_stats.name)
-
-            return {
-                'team_id': to_str(team_id),
-                'name': team_name,
-                'points': team_points,
-                'week': week
-            }
-        except Exception as e:
-            print(f"Error fetching points for team {team_id}, week {week}: {e}")
-            import traceback
-            traceback.print_exc()
-            return None
+        points = sum(p['points'] for p in roster.get('players', [])
+                     if p.get('selected_position') != 'BN')
+        return {'team_id': str(team_id), 'name': roster.get('name', f'Team {team_id}'),
+                'points': points, 'week': week}
 
     def get_current_week(self) -> int:
         """Get current NFL week.

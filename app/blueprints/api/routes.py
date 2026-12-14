@@ -4,24 +4,19 @@ from app.blueprints.api import api
 from app import limiter, cache
 from app.services.yahoo_service import YahooService
 from app.services.bracket_service import BracketService
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor
 
 
-@cache.memoize(timeout=30)  # Match CACHE_LIVE_SCORES
+@cache.memoize(timeout=30)
 def get_complete_bracket():
-    """Get complete bracket with all data - cached for 30 seconds.
+    """Build the bracket from cached Yahoo data.
 
-    Optimized to only fetch ACTIVE week data (not all 3 weeks).
-    Pre-fetches rosters for active week only (6 rosters vs 18).
-
-    Caching strategy:
-    - This function: 30 seconds (aligned with live scores)
-    - Scoreboards: 30s for active week, 24h for completed weeks (smart caching)
-    - Rosters: 15 minutes (don't change during games)
-    - Standings: 60 seconds
+    Keep Yahoo traffic low: this rebuild is cheap, and each Yahoo read below
+    has its own TTL (see YahooService). Rosters are not prefetched; popups
+    fetch the one or two they need on demand.
 
     Returns:
-        Dict with bracket, current_week, bracket_status, standings, and rosters
+        Dict with bracket, current_week, bracket_status and standings
     """
     try:
         yahoo = g.yahoo_service  # Use cached service instance
@@ -61,59 +56,12 @@ def get_complete_bracket():
         if current_week >= final_week:
             weeks_to_fetch.append(final_week)  # Fetch Final if it has started
 
-        # Pre-fetch rosters for ALL weeks we're fetching scores for - PARALLELIZED
-        rosters = {}
-        team_points_by_week = {}
-
-        # Initialize nested dicts for all teams
-        for team in waffle_teams:
-            team_id = team['team_id']
-            rosters[team_id] = {}
-            team_points_by_week[team_id] = {}
-
-        if weeks_to_fetch:
-            # Fetch rosters for all relevant weeks in parallel
-            with ThreadPoolExecutor(max_workers=min(len(waffle_teams) * len(weeks_to_fetch), 12)) as executor:
-                # Submit all roster fetch tasks for ALL weeks
-                roster_futures = {}
-                for team in waffle_teams:
-                    for week in weeks_to_fetch:
-                        future = executor.submit(yahoo.get_team_roster, team['team_id'], week)
-                        roster_futures[future] = (team['team_id'], week)
-
-                # Collect results as they complete
-                for future in as_completed(roster_futures):
-                    team_id, week = roster_futures[future]
-                    try:
-                        roster = future.result()
-                        if roster:
-                            rosters[team_id][week] = roster
-
-                            # Calculate points from roster (starters only)
-                            points = sum(
-                                p['points'] for p in roster.get('players', [])
-                                if p.get('selected_position') != 'BN'
-                            )
-                            team_points_by_week[team_id][week] = points
-                    except Exception as e:
-                        current_app.logger.error(f"Error fetching roster for team {team_id}, week {week}: {e}")
-
         # Fetch scoreboards for ALL relevant weeks and update bracket incrementally
         for week in weeks_to_fetch:
             scoreboard = yahoo.get_scoreboard(week)
             if scoreboard:
-                # Merge roster-calculated points for missing teams
-                if 'team_scores' not in scoreboard:
-                    scoreboard['team_scores'] = {}
-
-                for team_id, weeks_data in team_points_by_week.items():
-                    if week in weeks_data and str(team_id) not in scoreboard['team_scores']:
-                        scoreboard['team_scores'][str(team_id)] = {
-                            'team_id': str(team_id),
-                            'points': weeks_data[week],
-                            'week': week
-                        }
-
+                # Teams missing from the Yahoo scoreboard get points from
+                # yahoo.get_team_points inside update_bracket_with_results.
                 # Update bracket with this week's results
                 # This will progressively update QF, then SF, then Final
                 bracket = bracket_svc.update_bracket_with_results(
@@ -128,7 +76,6 @@ def get_complete_bracket():
             'current_week': current_week,
             'bracket_status': bracket_status,
             'standings': standings,
-            'rosters': rosters  # All rosters pre-fetched
         }
 
     except Exception as e:
@@ -184,17 +131,16 @@ def bracket_status():
 def team_details(team_id):
     """Return team details modal HTML fragment."""
     try:
-        # Get cached bracket data (has pre-fetched rosters!)
+        # Cached bracket data (standings, current week)
         data = get_complete_bracket()
         if not data:
             return render_template('components/team_details.html', team=None, roster=None)
 
         current_week = data['current_week']
         standings = data['standings']
-        rosters = data['rosters']
 
-        # Get roster from pre-fetched data (no API call!)
-        roster = rosters.get(team_id, {}).get(current_week)
+        # On demand, cached per team and week
+        roster = g.yahoo_service.get_team_roster(team_id, current_week)
 
         # Find team in standings
         team = next((t for t in standings if t['team_id'] == team_id), None)
@@ -220,13 +166,12 @@ def matchup_details(round_name, matchup_index):
         matchup_index: 0 or 1 (for qf/sf), ignored for final
     """
     try:
-        # Get cached bracket (has all scoreboard data AND pre-fetched rosters!)
+        # Cached bracket (scoreboard data); rosters are fetched below
         data = get_complete_bracket()
         if not data:
             return render_template('components/matchup_details.html', matchup=None)
 
         bracket = data['bracket']
-        rosters = data['rosters']
 
         # Extract the matchup based on round_name
         matchup = None
@@ -259,9 +204,9 @@ def matchup_details(round_name, matchup_index):
         else:
             return '<div class="text-center py-8"><p class="text-gray-600">Invalid round</p></div>'
 
-        # Get rosters from pre-fetched data (no API calls!)
-        team1_roster = rosters.get(team1_id, {}).get(week)
-        team2_roster = rosters.get(team2_id, {}).get(week)
+        # On demand, cached per team and week
+        team1_roster = g.yahoo_service.get_team_roster(team1_id, week)
+        team2_roster = g.yahoo_service.get_team_roster(team2_id, week)
 
         # Override roster names with actual team names from matchup
         if team1_roster:

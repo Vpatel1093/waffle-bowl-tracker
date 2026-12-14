@@ -8,10 +8,6 @@ primary_region = 'iad'
 
 [build]
 
-[mounts]
-  source = "yahoo_tokens"
-  destination = "/root/.yf_token_store"
-
 [http_service]
   internal_port = 8080
   force_https = true
@@ -20,8 +16,16 @@ primary_region = 'iad'
   min_machines_running = 1
   processes = ['app']
 
+  [[http_service.checks]]
+    grace_period = '20s'
+    interval = '30s'
+    method = 'GET'
+    path = '/health'
+    timeout = '5s'
+
+# 512MB keeps the monthly bill under Fly's $5 waiver for legacy orgs.
+# No Redis and no volume: cache lives in process memory (1 gunicorn worker).
 [[vm]]
-  memory = '1gb'
   cpu_kind = 'shared'
   cpus = 1
-  memory_mb = 1024
+  memory_mb = 512

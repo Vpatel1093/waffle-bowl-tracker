@@ -19,22 +19,23 @@ class Config:
     YAHOO_ACCESS_TOKEN = os.getenv('YAHOO_ACCESS_TOKEN')
     YAHOO_REFRESH_TOKEN = os.getenv('YAHOO_REFRESH_TOKEN')
 
-    # Redis
-    REDIS_URL = os.getenv('REDIS_URL', 'redis://localhost:6379')
+    # Redis is optional. Without REDIS_URL, cache and rate limits live in
+    # process memory (fine for one gunicorn worker on one machine).
+    REDIS_URL = os.getenv('REDIS_URL')
 
     # Caching
-    CACHE_TYPE = 'redis'
+    CACHE_TYPE = 'RedisCache' if REDIS_URL else 'SimpleCache'
     CACHE_REDIS_URL = REDIS_URL
     CACHE_DEFAULT_TIMEOUT = 300
 
     # Rate Limiting
-    RATELIMIT_STORAGE_URL = REDIS_URL
+    RATELIMIT_STORAGE_URI = REDIS_URL or 'memory://'
     RATELIMIT_DEFAULT = "200 per hour"
 
     # League Configuration
     LEAGUE_ID = os.getenv('LEAGUE_ID')
     WAFFLE_BOWL_TEAMS = int(os.getenv('WAFFLE_BOWL_TEAMS', 6))
-    CACHE_LIVE_SCORES = int(os.getenv('CACHE_LIVE_SCORES', 30))  # seconds
+    CACHE_LIVE_SCORES = int(os.getenv('CACHE_LIVE_SCORES', 120))  # seconds
 
 
 class DevelopmentConfig(Config):

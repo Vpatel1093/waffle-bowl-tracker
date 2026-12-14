@@ -21,7 +21,7 @@ RUN chmod +x /docker-entrypoint.sh
 # Use the entrypoint to initialize token files and start the server
 ENTRYPOINT ["/docker-entrypoint.sh"]
 # Default command when no command is provided (matches entrypoint fallback)
-CMD ["gunicorn", "wsgi:app", "-b", "0.0.0.0:8080", "--workers", "2", "--threads", "4", "--timeout", "120"]
+CMD ["gunicorn", "wsgi:app", "-b", "0.0.0.0:8080", "--workers", "1", "--threads", "8", "--timeout", "120"]
 
 # Expose port
 EXPOSE 8080
