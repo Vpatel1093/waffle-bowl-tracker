@@ -238,6 +238,7 @@ Since mid-2026 Yahoo returns 403 "This application is not authorized" to OAuth a
   ```
   The value goes to Fly through stdin and is never printed. Fly restarts the app with the new secret.
 - When Yahoo approves the app, run `flyctl secrets unset YAHOO_COOKIES` to go back to OAuth.
+- `/health/yahoo` returns 503 when the app cannot read Yahoo. The `Yahoo health check` GitHub workflow calls it every 3 hours. A failed run sends the repo owner an email, which usually means the cookies need a refresh.
 
 This is not an official API. It can stop working without notice.
 
