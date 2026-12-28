@@ -203,7 +203,9 @@ fly apps destroy waffle-bowl-tracker --yes
    ./scripts/tokens/push-to-fly.sh
    ```
 
-4. **Done!** 🧇
+4. **Add the new season's Yahoo game id** to `SEASON_TO_GAME_ID` in `app/services/yahoo_service.py` (from `GET /fantasy/v2/game/nfl`). Without it, every call does an extra metadata lookup.
+
+5. **Done!** 🧇
    - Your Waffle Bowl is live for the new season
    - Takes ~5 minutes total
    - Fresh deployment with updated config
@@ -225,6 +227,14 @@ fly apps destroy waffle-bowl-tracker --yes
 | Need fresh OAuth tokens | Run `make refresh-tokens`, then `./scripts/tokens/push-to-fly.sh` |
 | Yahoo API changes | Update YFPY: `pip install --upgrade yfpy`, redeploy |
 | Playoff weeks shifted | App auto-detects weeks, but verify bracket timing in code |
+
+### Lessons from the 2026 season
+
+- **Sign Yahoo's Fantasy API agreement early (August).** Approval was slow in 2026, so the season ran on cookie mode. When it is signed, note its expiry date and renew before week 15, so it cannot lapse during the bracket.
+- **Cookie mode was reliable.** No failures all season at about 40 Yahoo calls a day. The cookies last about a year: if they are older than about 10 months at week 14, refresh them with `./scripts/tokens/push-cookies-to-fly.sh` before the bracket starts.
+- **The app only needs to run from week 14 to week 17.** One 512 MB machine cost about $0.12 a day.
+- **ESPN blocks `site.api.espn.com` from Fly IPs.** Use `site.web.api.espn.com` for game state (see `app/services/nfl_games.py`).
+- **GitHub scheduled workflows are best effort.** The 3-hour health check ran every 4 to 12 hours in practice, and GitHub disables scheduled workflows after 60 days without repo activity. Re-enable the `Yahoo health check` workflow in the Actions tab each season.
 
 ## Yahoo cookie mode (until Yahoo approves the app)
 
