@@ -2,6 +2,7 @@
 from flask import render_template, current_app, g
 from app.blueprints.main import main
 from app import limiter
+from app.services.hall_of_shame import losers_with_current_names
 
 
 @main.route('/')
@@ -14,6 +15,13 @@ def index():
 def about():
     """About the Waffle Bowl."""
     return render_template('main/about.html')
+
+
+@main.route('/hall-of-shame')
+def hall_of_shame():
+    """Past Waffle Bowl losers. Uses the cached standings for current names."""
+    losers = losers_with_current_names(g.yahoo_service.get_league_standings())
+    return render_template('main/hall_of_shame.html', losers=losers)
 
 
 @main.route('/health')

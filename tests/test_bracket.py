@@ -53,6 +53,7 @@ def test_bracket_shows_current_round_first_with_players_left():
     assert 'SYRUP SHOWDOWN' in html
     finals = html.index('SYRUP SHOWDOWN')
     assert 'order-first' in html[html.rindex('<div', 0, finals) - 400:finals]
+    assert finals < html.index('Waffle Bowl Participants')  # matchups come first
     assert '4 yet to play, 2 playing' in html
     assert '\U0001F4A7' not in html  # syrup, not water
 

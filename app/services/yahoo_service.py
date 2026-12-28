@@ -44,6 +44,15 @@ def manager_name(team) -> str:
     return 'Unknown'
 
 
+def manager_guid(team) -> str:
+    """Yahoo account id of the first manager; stays the same across seasons."""
+    for m in getattr(team, 'managers', None) or []:
+        guid = getattr(m, 'guid', None)
+        if guid:
+            return guid.decode('utf-8') if isinstance(guid, bytes) else str(guid)
+    return ''
+
+
 def nfl_season_for(today) -> int:
     """NFL season year for a date. Jan-Feb games belong to the prior season."""
     return today.year - 1 if today.month < 3 else today.year
@@ -246,6 +255,7 @@ class YahooService:
                         'team_key': to_str(team.team_key),
                         'name': to_str(team.name),
                         'manager': manager_name(team),
+                        'manager_guid': manager_guid(team),
                         'wins': int(team.team_standings.outcome_totals.wins) if hasattr(team, 'team_standings') else 0,
                         'losses': int(team.team_standings.outcome_totals.losses) if hasattr(team, 'team_standings') else 0,
                         'ties': int(team.team_standings.outcome_totals.ties) if hasattr(team, 'team_standings') and hasattr(team.team_standings.outcome_totals, 'ties') else 0,

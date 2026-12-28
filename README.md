@@ -164,6 +164,8 @@ Security
 
 ### End of Season (After Playoffs)
 
+**First, add this year's loser** to `PAST_LOSERS` in `app/services/hall_of_shame.py` (the Hall of Shame tab): both team names, both scores, and the loser's Yahoo account id (`manager_guid` in `get_league_standings()`). Do this before you destroy the app.
+
 **For truly $0 cost in the off-season**, destroy the entire app:
 
 ```bash
@@ -213,7 +215,7 @@ fly apps destroy waffle-bowl-tracker --yes
 ### Why This Works
 
 - **No database** - All data fetched fresh from Yahoo API
-- **Stateless design** - No historical data stored
+- **Stateless design** - Past losers are a short list in `app/services/hall_of_shame.py`; nothing else is stored
 - **Auto season detection** - App detects current NFL week automatically
 - **Simple redeployment** - Fresh deployment each season with updated config
 - **Fast OAuth refresh** - Re-authentication takes ~5 minutes with helper scripts

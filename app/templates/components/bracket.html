@@ -28,22 +28,6 @@
         </div>
         {% endif %}
 
-        <!-- Participating Teams -->
-        <div class="mb-4 sm:mb-6">
-            <h3 class="text-base sm:text-lg md:text-xl font-bold text-gray-900 mb-2 md:mb-4">Waffle Bowl Participants</h3>
-            <div class="grid grid-cols-3 md:grid-cols-3 lg:grid-cols-6 gap-2">
-                {% for team in bracket.teams %}
-                    <div class="bg-gray-100 rounded-lg p-2 md:p-3 border-2 border-gray-300 cursor-pointer hover:border-amber-500 transition"
-                         onclick="showTeamModal('{{ team.team_id }}')">
-                        <div class="text-xs text-gray-500 mb-1">#{{ team.waffle_seed }}</div>
-                        <div class="font-semibold text-sm md:text-base text-gray-900 truncate">{{ team.name }}</div>
-                        <div class="text-xs md:text-sm text-gray-600">{{ team.wins }}-{{ team.losses }}</div>
-                        <div class="text-xs text-gray-500 hidden md:block">{{ "%.1f"|format(team.points_for) }} pts</div>
-                    </div>
-                {% endfor %}
-            </div>
-        </div>
-
         <!-- Bracket Rounds -->
         {% set cur = bracket_status.current_round if bracket_status else none %}
         <div class="flex flex-col gap-4 sm:gap-8">
@@ -255,6 +239,22 @@
                     </div>
                 </div>
             {% endif %}
+        </div>
+
+        <!-- Participating Teams -->
+        <div>
+            <h3 class="text-base sm:text-lg md:text-xl font-bold text-gray-900 mb-2 md:mb-4">Waffle Bowl Participants</h3>
+            <div class="grid grid-cols-3 md:grid-cols-3 lg:grid-cols-6 gap-2">
+                {% for team in bracket.teams %}
+                    <div class="bg-gray-100 rounded-lg p-2 md:p-3 border-2 border-gray-300 cursor-pointer hover:border-amber-500 transition"
+                         onclick="showTeamModal('{{ team.team_id }}')">
+                        <div class="text-xs text-gray-500 mb-1">#{{ team.waffle_seed }}</div>
+                        <div class="font-semibold text-sm md:text-base text-gray-900 truncate">{{ team.name }}</div>
+                        <div class="text-xs md:text-sm text-gray-600">{{ team.wins }}-{{ team.losses }}</div>
+                        <div class="text-xs text-gray-500 hidden md:block">{{ "%.1f"|format(team.points_for) }} pts</div>
+                    </div>
+                {% endfor %}
+            </div>
         </div>
 
     {% else %}
