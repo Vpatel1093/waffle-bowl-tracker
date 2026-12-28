@@ -62,7 +62,7 @@
                                         <span class="text-gray-500 text-xs ml-1">({{ player.position }})</span>
                                         {% if player.status %}<span class="px-1 rounded bg-red-100 text-red-700 text-[10px] font-bold" title="{{ player.injury_note }}">{{ player.status }}</span>{% endif %}
                                     </td>
-                                    <td class="px-3 py-2 text-sm text-gray-600">{{ player.team }}{% if player.opponent %} <span class="text-xs">{{ player.opponent }}</span>{% endif %}{% if player.game_detail %}<div class="text-xs {% if player.game_state == 'in' %}font-bold text-red-600{% else %}text-gray-400{% endif %}">{{ player.game_detail }}</div>{% endif %}</td>
+                                    <td class="px-3 py-2 text-sm text-gray-600">{{ player.team }}{% if player.opponent %} <span class="text-xs">{{ player.opponent }}</span>{% endif %}{% if player.game_detail %}<div class="text-xs {% if player.game_state == 'in' %}font-semibold text-amber-700{% else %}text-gray-400{% endif %}">{{ player.game_detail }}</div>{% endif %}</td>
                                     <td class="px-3 py-2 text-sm text-right font-semibold">
                                         {{ "%.1f"|format(player.points) }}
                                     </td>

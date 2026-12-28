@@ -7,7 +7,9 @@ import json
 import logging
 import urllib.parse
 import urllib.request
+from datetime import datetime
 from typing import Dict, List
+from zoneinfo import ZoneInfo
 
 from app import cache
 
@@ -25,10 +27,23 @@ def espn_abbr(yahoo_abbr: str) -> str:
     return YAHOO_TO_ESPN.get(abbr, abbr)
 
 
+ET = ZoneInfo('America/New_York')
+
+
+def kickoff_label(iso_utc: str) -> str:
+    """'2026-12-29T01:15Z' -> 'Mon 8:15p' (Eastern). '' if unparseable."""
+    try:
+        t = datetime.fromisoformat(iso_utc.replace('Z', '+00:00')).astimezone(ET)
+    except (AttributeError, ValueError):
+        return ''
+    return f"{t:%a} {t.hour % 12 or 12}:{t:%M}{'a' if t.hour < 12 else 'p'}"
+
+
 def parse_scoreboard(data: Dict) -> Dict[str, Dict]:
     """ESPN scoreboard JSON -> {team abbr: {state, detail, opponent}}.
 
-    state is ESPN's 'pre', 'in' or 'post'.
+    state is ESPN's 'pre', 'in' or 'post'. detail is short enough for one
+    phone line: kickoff ('Sun 1:00p'), clock ('4:12 - 3rd') or 'Final'.
     """
     games = {}
     for event in data.get('events', []):
@@ -36,10 +51,14 @@ def parse_scoreboard(data: Dict) -> Dict[str, Dict]:
         sides = {c.get('homeAway'): c.get('team', {}).get('abbreviation', '')
                  for c in event.get('competitions', [{}])[0].get('competitors', [])}
         home, away = sides.get('home', ''), sides.get('away', '')
+        state = status.get('state', '')
+        detail = status.get('shortDetail', '')
+        if state == 'pre':
+            detail = kickoff_label(event.get('date', '')) or detail
         for team, opponent in ((home, f'vs {away}'), (away, f'@ {home}')):
             if team:
-                games[team] = {'state': status.get('state', ''),
-                               'detail': status.get('shortDetail', ''),
+                games[team] = {'state': state,
+                               'detail': detail,
                                'opponent': opponent}
     return games
 

@@ -1,4 +1,22 @@
 <!-- Head-to-Head Matchup Component -->
+{# Game state stays quiet, like Yahoo/ESPN: gray kickoff time and a dash for
+   players yet to play, an amber clock and points while live, plain when done. #}
+{% macro player_cell(p) -%}
+    <div class="font-medium text-gray-900 truncate leading-tight text-[11px] sm:text-xs">
+        {{- p.name }}{% if p.status %} <span class="px-1 rounded bg-red-100 text-red-700 text-[9px] sm:text-[10px] font-bold" title="{{ p.injury_note }}">{{ p.status }}</span>{% endif -%}
+    </div>
+    <div class="text-[10px] sm:text-xs text-gray-500 leading-tight truncate">
+        {{ p.team }}{% if p.selected_position != p.position %} {{ p.position }}{% endif %}{% if p.opponent %} {{ p.opponent }}{% endif %}
+        {%- if p.game_state == 'in' %} <span class="font-semibold text-amber-700">{{ p.game_detail }}</span>{% elif p.game_state == 'pre' %} <span class="text-gray-400">{{ p.game_detail }}</span>{% endif %}
+    </div>
+{%- endmacro %}
+{% macro points_cell(p) -%}
+    {%- if p.game_state == 'pre' -%}
+    <div class="text-xs sm:text-sm whitespace-nowrap text-gray-400">&ndash;</div>
+    {%- else -%}
+    <div class="text-xs sm:text-sm whitespace-nowrap {% if p.game_state == 'in' %}text-amber-700 font-semibold{% else %}text-gray-900{% endif %}">{{ "%.1f"|format(p.points) if p.points is not none else '' }}</div>
+    {%- endif -%}
+{%- endmacro %}
 {% if matchup and team1_roster and team2_roster %}
     <div class="space-y-2">
         <!-- Header with Status -->
@@ -21,7 +39,7 @@
                         <span class="font-bold text-base sm:text-lg {% if matchup.game_status == 'final' %}text-amber-700{% elif matchup.game_status == 'live' %}text-yellow-700{% else %}text-gray-900{% endif %}">{{ "%.1f"|format(matchup.team1_points) }}</span>
                     </div>
                     {% if matchup.team1_progress %}
-                    <div class="text-[10px] sm:text-xs text-gray-500">{% if matchup.team1_progress.left or matchup.team1_progress.live %}{{ matchup.team1_progress.left }} yet to play{% if matchup.team1_progress.live %}, {{ matchup.team1_progress.live }} playing{% endif %}{% else %}All starters done{% endif %}</div>
+                    <div class="text-[10px] sm:text-xs {% if matchup.team1_progress.left or matchup.team1_progress.live %}text-amber-700{% else %}text-gray-500{% endif %}">{% if matchup.team1_progress.left or matchup.team1_progress.live %}{{ matchup.team1_progress.left }} yet to play{% if matchup.team1_progress.live %}, {{ matchup.team1_progress.live }} playing{% endif %}{% else %}All starters done{% endif %}</div>
                     {% endif %}
                 </div>
 
@@ -33,7 +51,7 @@
                         <span class="font-bold text-base sm:text-lg {% if matchup.game_status == 'final' %}text-amber-700{% elif matchup.game_status == 'live' %}text-yellow-700{% else %}text-gray-900{% endif %}">{{ "%.1f"|format(matchup.team2_points) }}</span>
                     </div>
                     {% if matchup.team2_progress %}
-                    <div class="text-[10px] sm:text-xs text-gray-500">{% if matchup.team2_progress.left or matchup.team2_progress.live %}{{ matchup.team2_progress.left }} yet to play{% if matchup.team2_progress.live %}, {{ matchup.team2_progress.live }} playing{% endif %}{% else %}All starters done{% endif %}</div>
+                    <div class="text-[10px] sm:text-xs {% if matchup.team2_progress.left or matchup.team2_progress.live %}text-amber-700{% else %}text-gray-500{% endif %}">{% if matchup.team2_progress.left or matchup.team2_progress.live %}{{ matchup.team2_progress.left }} yet to play{% if matchup.team2_progress.live %}, {{ matchup.team2_progress.live }} playing{% endif %}{% else %}All starters done{% endif %}</div>
                     {% endif %}
                 </div>
             </div>
@@ -41,9 +59,14 @@
 
         <!-- Roster Table -->
         <div>
-            <h5 class="font-semibold text-gray-900 mb-2 text-sm">Roster Comparison</h5>
+            <div class="flex items-center justify-between mb-2">
+                <h5 class="font-semibold text-gray-900 text-sm">Roster Comparison</h5>
+            </div>
             <div class="max-h-96 overflow-y-auto overflow-x-auto">
-                <table class="w-full text-xs">
+                <table class="w-full text-xs table-fixed">
+                    <colgroup>
+                        <col style="width:13%"><col style="width:33%"><col style="width:10%"><col style="width:34%"><col style="width:10%">
+                    </colgroup>
                     <thead class="bg-gray-50 sticky top-0 border-b border-gray-200">
                         <tr>
                             <th class="pr-0.5 sm:pr-1 py-1 sm:py-2 text-left font-medium text-gray-600 uppercase text-[10px] sm:text-xs">Pos</th>
@@ -68,36 +91,22 @@
 
                                 <!-- Team 1 Player -->
                                 <td class="px-0.5 sm:px-1 py-1">
-                                    {% if p1 %}
-                                        <div class="font-medium text-gray-900 truncate leading-tight text-[11px] sm:text-xs">{{ p1.name }}{% if p1.status %} <span class="px-1 rounded bg-red-100 text-red-700 text-[9px] sm:text-[10px] font-bold" title="{{ p1.injury_note }}">{{ p1.status }}</span>{% endif %}</div>
-                                        <div class="text-[10px] sm:text-xs text-gray-500 leading-tight">
-                                            {{ p1.team }} - {{ p1.position }}{% if p1.opponent %} {{ p1.opponent }}{% endif %}{% if p1.game_state == 'in' %} <span class="font-bold text-red-600">{{ p1.game_detail }}</span>{% elif p1.game_detail %} <span class="text-gray-400">{{ p1.game_detail }}</span>{% endif %}
-                                        </div>
-                                    {% endif %}
+                                    {% if p1 %}{{ player_cell(p1) }}{% endif %}
                                 </td>
 
                                 <!-- Team 1 Points -->
                                 <td class="px-0.5 sm:px-1 py-1 text-right">
-                                    {% if p1 %}
-                                        <div class="text-xs sm:text-sm text-gray-900 whitespace-nowrap">{{ "%.1f"|format(p1.points) if p1.points is not none else '' }}</div>
-                                    {% endif %}
+                                    {% if p1 %}{{ points_cell(p1) }}{% endif %}
                                 </td>
 
                                 <!-- Team 2 Player -->
                                 <td class="pl-1.5 sm:pl-2 pr-0.5 sm:pr-1 py-1">
-                                    {% if p2 %}
-                                        <div class="font-medium text-gray-900 truncate leading-tight text-[11px] sm:text-xs">{{ p2.name }}{% if p2.status %} <span class="px-1 rounded bg-red-100 text-red-700 text-[9px] sm:text-[10px] font-bold" title="{{ p2.injury_note }}">{{ p2.status }}</span>{% endif %}</div>
-                                        <div class="text-[10px] sm:text-xs text-gray-500 leading-tight">
-                                            {{ p2.team }} - {{ p2.position }}{% if p2.opponent %} {{ p2.opponent }}{% endif %}{% if p2.game_state == 'in' %} <span class="font-bold text-red-600">{{ p2.game_detail }}</span>{% elif p2.game_detail %} <span class="text-gray-400">{{ p2.game_detail }}</span>{% endif %}
-                                        </div>
-                                    {% endif %}
+                                    {% if p2 %}{{ player_cell(p2) }}{% endif %}
                                 </td>
 
                                 <!-- Team 2 Points -->
                                 <td class="px-0.5 sm:px-1 py-1 text-right">
-                                    {% if p2 %}
-                                        <div class="text-xs sm:text-sm text-gray-900 whitespace-nowrap">{{ "%.1f"|format(p2.points) if p2.points is not none else '' }}</div>
-                                    {% endif %}
+                                    {% if p2 %}{{ points_cell(p2) }}{% endif %}
                                 </td>
                             </tr>
                         {% endfor %}

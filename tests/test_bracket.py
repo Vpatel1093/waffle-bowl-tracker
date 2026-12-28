@@ -55,3 +55,19 @@ def test_bracket_shows_current_round_first_with_players_left():
     assert 'order-first' in html[html.rindex('<div', 0, finals) - 400:finals]
     assert '4 yet to play, 2 playing' in html
     assert '\U0001F4A7' not in html  # syrup, not water
+
+
+def test_live_lower_score_gets_syrup_watch():
+    from flask import render_template
+    from app import create_app
+    svc = BracketService()
+    b = svc.create_bracket_structure(_teams(), current_week=16)
+    b = svc.update_bracket_with_results(
+        b, _scores(15, {'3': 90, '6': 120, '4': 130, '5': 100}), current_week=16)
+    b = svc.update_bracket_with_results(
+        b, _scores(16, {'3': 80, '2': 110, '5': 120, '1': 70}), current_week=16)
+    with create_app().test_request_context():
+        html = render_template('components/bracket.html', bracket=b,
+                               bracket_status=svc.get_bracket_status(b, 16), progress={})
+    # Lower score in each live semifinal: T3 (80 < 110) and T1 (70 < 120).
+    assert html.count('Syrup Watch') == 2

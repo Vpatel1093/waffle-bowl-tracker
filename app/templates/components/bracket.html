@@ -2,7 +2,16 @@
 {% macro left_to_play(team, round_name) -%}
     {%- set pr = progress.get(team.team_id) if progress and team and bracket_status and bracket_status.current_round == round_name and bracket_status.status == 'active' else none -%}
     {%- if pr -%}
-        <div class="text-xs text-gray-500">{% if pr.left or pr.live %}{{ pr.left }} yet to play{% if pr.live %}, {{ pr.live }} playing{% endif %}{% else %}All starters done{% endif %}</div>
+        <div class="text-xs {% if pr.left or pr.live %}text-amber-700{% else %}text-gray-500{% endif %}">{% if pr.left or pr.live %}{{ pr.left }} yet to play{% if pr.live %}, {{ pr.live }} playing{% endif %}{% else %}All starters done{% endif %}</div>
+    {%- endif -%}
+{%- endmacro %}
+{% macro syrup_watch(team, other, week, round_name) -%}
+    {%- if bracket_status and bracket_status.status == 'active' and bracket_status.current_round == round_name and team and other -%}
+        {%- set a = (team.points_by_week or {}).get(week) -%}
+        {%- set b = (other.points_by_week or {}).get(week) -%}
+        {%- if a is not none and b is not none and a < b -%}
+            </div><div><span class="inline-block mt-0.5 px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-semibold whitespace-nowrap">🍯 Syrup Watch</span>
+        {%- endif -%}
     {%- endif -%}
 {%- endmacro %}
 <div class="space-y-4 sm:space-y-6">
@@ -63,7 +72,7 @@
                                 <!-- Team 1 -->
                                 <div class="flex items-center justify-between p-3 rounded {% if matchup.loser and matchup.loser.team_id == matchup.team1.team_id %}bg-red-50{% elif matchup.winner and matchup.winner.team_id == matchup.team1.team_id %}bg-green-50{% else %}bg-gray-50{% endif %} mb-2">
                                     <div class="flex-1">
-                                        <div class="font-semibold text-gray-900">{{ matchup.team1.name }}</div>
+                                        <div class="font-semibold text-gray-900">{{ matchup.team1.name }}{{ syrup_watch(matchup.team1, matchup.team2, bracket.rounds.quarterfinals.week, 'quarterfinals') }}</div>
                                         <div class="text-xs text-gray-500">Seed #{{ matchup.team1.waffle_seed }}</div>
                                         {{ left_to_play(matchup.team1, 'quarterfinals') }}
                                     </div>
@@ -79,7 +88,7 @@
                                 <!-- Team 2 -->
                                 <div class="flex items-center justify-between p-3 rounded {% if matchup.loser and matchup.loser.team_id == matchup.team2.team_id %}bg-red-50{% elif matchup.winner and matchup.winner.team_id == matchup.team2.team_id %}bg-green-50{% else %}bg-gray-50{% endif %}">
                                     <div class="flex-1">
-                                        <div class="font-semibold text-gray-900">{{ matchup.team2.name }}</div>
+                                        <div class="font-semibold text-gray-900">{{ matchup.team2.name }}{{ syrup_watch(matchup.team2, matchup.team1, bracket.rounds.quarterfinals.week, 'quarterfinals') }}</div>
                                         <div class="text-xs text-gray-500">Seed #{{ matchup.team2.waffle_seed }}</div>
                                         {{ left_to_play(matchup.team2, 'quarterfinals') }}
                                     </div>
@@ -146,8 +155,8 @@
                                 {% if matchup.team1 %}
                                     <div class="flex items-center justify-between p-3 rounded bg-gray-50 mb-2">
                                         <div>
-                                            <div class="font-semibold">{{ matchup.team1.name }}</div>
-                                            <div class="text-xs text-gray-500">From QF</div>
+                                            <div class="font-semibold">{{ matchup.team1.name }}{{ syrup_watch(matchup.team1, matchup.team2, bracket.rounds.semifinals.week, 'semifinals') }}</div>
+                                            <div class="text-xs text-gray-500">Seed #{{ matchup.team1.waffle_seed }}</div>
                                             {{ left_to_play(matchup.team1, 'semifinals') }}
                                         </div>
                                         <div class="text-2xl font-bold ml-4">
@@ -162,8 +171,8 @@
 
                                 <div class="flex items-center justify-between p-3 rounded bg-yellow-50 border border-yellow-200">
                                     <div>
-                                        <div class="font-semibold">{{ matchup.team2.name }}</div>
-                                        <div class="text-xs text-yellow-700">Bye Team</div>
+                                        <div class="font-semibold">{{ matchup.team2.name }}{{ syrup_watch(matchup.team2, matchup.team1, bracket.rounds.semifinals.week, 'semifinals') }}</div>
+                                        <div class="text-xs text-gray-500">Seed #{{ matchup.team2.waffle_seed }}</div>
                                         {{ left_to_play(matchup.team2, 'semifinals') }}
                                     </div>
                                     <div class="text-2xl font-bold ml-4">
@@ -202,8 +211,8 @@
                         {% if final.team1 %}
                             <div class="flex items-center justify-between p-4 rounded bg-gray-50 mb-3">
                                 <div>
-                                    <div class="font-bold text-lg">{{ final.team1.name }}</div>
-                                    <div class="text-xs text-gray-500">From Semifinal 1</div>
+                                    <div class="font-bold text-lg">{{ final.team1.name }}{{ syrup_watch(final.team1, final.team2, bracket.rounds.finals.week, 'finals') }}</div>
+                                    <div class="text-xs text-gray-500">Seed #{{ final.team1.waffle_seed }}</div>
                                     {{ left_to_play(final.team1, 'finals') }}
                                 </div>
                                 <div class="text-3xl font-bold ml-4">
@@ -213,8 +222,8 @@
 
                             <div class="flex items-center justify-between p-4 rounded bg-gray-50">
                                 <div>
-                                    <div class="font-bold text-lg">{{ final.team2.name }}</div>
-                                    <div class="text-xs text-gray-500">From Semifinal 2</div>
+                                    <div class="font-bold text-lg">{{ final.team2.name }}{{ syrup_watch(final.team2, final.team1, bracket.rounds.finals.week, 'finals') }}</div>
+                                    <div class="text-xs text-gray-500">Seed #{{ final.team2.waffle_seed }}</div>
                                     {{ left_to_play(final.team2, 'finals') }}
                                 </div>
                                 <div class="text-3xl font-bold ml-4">

@@ -4,8 +4,9 @@ from app.services.nfl_games import annotate, parse_scoreboard, starter_progress
 from app.services.yahoo_service import roster_from_players
 
 
-def _event(state, detail, home, away):
+def _event(state, detail, home, away, date='2026-12-29T01:15Z'):
     return {
+        'date': date,
         'status': {'type': {'state': state, 'shortDetail': detail}},
         'competitions': [{'competitors': [
             {'homeAway': 'home', 'team': {'abbreviation': home}},
@@ -61,3 +62,9 @@ def test_roster_keeps_injury_status():
     assert by_name['A']['status'] == 'Q'
     assert by_name['A']['injury_note'] == 'Quadriceps'
     assert by_name['B']['status'] == ''
+
+
+def test_kickoff_is_short_eastern_time():
+    games = parse_scoreboard(SCOREBOARD)
+    assert games['DET']['detail'] == 'Mon 8:15p'
+    assert games['GB']['detail'] == 'Final'
