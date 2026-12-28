@@ -58,6 +58,32 @@ def test_bracket_shows_current_round_first_with_players_left():
     assert '\U0001F4A7' not in html  # syrup, not water
 
 
+def test_past_rounds_are_newest_first_in_finals_week_only():
+    import re
+    from flask import render_template
+    from app import create_app
+    svc = BracketService()
+    b = svc.create_bracket_structure(_teams(), current_week=17)
+    rank = {'order-first': -9999, '-order-1': -1}
+
+    def visual_order(week):
+        html = render_template('components/bracket.html', bracket=b, progress={},
+                               bracket_status=svc.get_bracket_status(b, week))
+        rounds = []
+        for name, marker in [('QF', '<!-- Quarterfinals -->'), ('SF', '<!-- Semifinals -->'),
+                             ('F', '<!-- Finals -->')]:
+            classes = re.search(r'class="([^"]*)"', html[html.index(marker):]).group(1).split()
+            rounds.append((sum(rank.get(c, 0) for c in classes), name))
+        return [name for _, name in sorted(rounds, key=lambda r: r[0])]
+
+    with create_app().test_request_context():
+        assert visual_order(14) == ['QF', 'SF', 'F']
+        assert visual_order(15) == ['QF', 'SF', 'F']
+        assert visual_order(16) == ['SF', 'QF', 'F']
+        assert visual_order(17) == ['F', 'SF', 'QF']
+        assert visual_order(18) == ['F', 'SF', 'QF']
+
+
 def test_live_lower_score_gets_syrup_watch():
     from flask import render_template
     from app import create_app

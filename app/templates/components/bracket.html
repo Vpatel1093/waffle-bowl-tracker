@@ -116,7 +116,7 @@
 
             <!-- Semifinals -->
             {% if bracket.rounds.semifinals %}
-                <div class="bg-gray-50 rounded-lg p-4 sm:p-6 {% if cur == 'semifinals' %}order-first{% endif %}">
+                <div class="bg-gray-50 rounded-lg p-4 sm:p-6 {% if cur == 'semifinals' %}order-first{% elif cur == 'finals' %}-order-1{% endif %}">
                     <div class="flex items-center justify-between gap-2 mb-3 sm:mb-4 flex-wrap sm:flex-nowrap">
                         <h3 class="text-base sm:text-lg font-bold text-gray-900">
                             Semifinals - Week {{ bracket.rounds.semifinals.week }}
