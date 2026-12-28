@@ -13,7 +13,8 @@ from app import cache
 
 logger = logging.getLogger(__name__)
 
-ESPN_SCOREBOARD = 'https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard'
+ESPN_SCOREBOARD = 'https://site.web.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard'
+# site.api.espn.com returns 403 to Fly.io IPs; the site.web host serves the same JSON.
 
 # Yahoo editorial_team_abbr (upper-cased) -> ESPN abbreviation, where they differ.
 YAHOO_TO_ESPN = {'WAS': 'WSH'}
