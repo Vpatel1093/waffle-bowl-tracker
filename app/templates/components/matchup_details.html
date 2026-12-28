@@ -20,6 +20,9 @@
                     <div class="text-xs text-gray-500">
                         <span class="font-bold text-base sm:text-lg {% if matchup.game_status == 'final' %}text-amber-700{% elif matchup.game_status == 'live' %}text-yellow-700{% else %}text-gray-900{% endif %}">{{ "%.1f"|format(matchup.team1_points) }}</span>
                     </div>
+                    {% if matchup.team1_progress %}
+                    <div class="text-[10px] sm:text-xs text-gray-500">{% if matchup.team1_progress.left or matchup.team1_progress.live %}{{ matchup.team1_progress.left }} yet to play{% if matchup.team1_progress.live %}, {{ matchup.team1_progress.live }} playing{% endif %}{% else %}All starters done{% endif %}</div>
+                    {% endif %}
                 </div>
 
                 <div class="text-xs text-gray-500 flex-shrink-0">vs</div>
@@ -29,6 +32,9 @@
                     <div class="text-xs text-gray-500">
                         <span class="font-bold text-base sm:text-lg {% if matchup.game_status == 'final' %}text-amber-700{% elif matchup.game_status == 'live' %}text-yellow-700{% else %}text-gray-900{% endif %}">{{ "%.1f"|format(matchup.team2_points) }}</span>
                     </div>
+                    {% if matchup.team2_progress %}
+                    <div class="text-[10px] sm:text-xs text-gray-500">{% if matchup.team2_progress.left or matchup.team2_progress.live %}{{ matchup.team2_progress.left }} yet to play{% if matchup.team2_progress.live %}, {{ matchup.team2_progress.live }} playing{% endif %}{% else %}All starters done{% endif %}</div>
+                    {% endif %}
                 </div>
             </div>
         </div>
@@ -63,9 +69,9 @@
                                 <!-- Team 1 Player -->
                                 <td class="px-0.5 sm:px-1 py-1">
                                     {% if p1 %}
-                                        <div class="font-medium text-gray-900 truncate leading-tight text-[11px] sm:text-xs">{{ p1.name }}</div>
+                                        <div class="font-medium text-gray-900 truncate leading-tight text-[11px] sm:text-xs">{{ p1.name }}{% if p1.status %} <span class="px-1 rounded bg-red-100 text-red-700 text-[9px] sm:text-[10px] font-bold" title="{{ p1.injury_note }}">{{ p1.status }}</span>{% endif %}</div>
                                         <div class="text-[10px] sm:text-xs text-gray-500 leading-tight">
-                                            {{ p1.team }} - {{ p1.position }}{% if p1.opponent and p1.opponent != '---' %} @{{ p1.opponent }}{% endif %}{% if p1.game_clock %} <span class="font-bold text-red-600">{{ p1.game_clock }}</span>{% endif %}
+                                            {{ p1.team }} - {{ p1.position }}{% if p1.opponent %} {{ p1.opponent }}{% endif %}{% if p1.game_state == 'in' %} <span class="font-bold text-red-600">{{ p1.game_detail }}</span>{% elif p1.game_detail %} <span class="text-gray-400">{{ p1.game_detail }}</span>{% endif %}
                                         </div>
                                     {% endif %}
                                 </td>
@@ -80,9 +86,9 @@
                                 <!-- Team 2 Player -->
                                 <td class="pl-1.5 sm:pl-2 pr-0.5 sm:pr-1 py-1">
                                     {% if p2 %}
-                                        <div class="font-medium text-gray-900 truncate leading-tight text-[11px] sm:text-xs">{{ p2.name }}</div>
+                                        <div class="font-medium text-gray-900 truncate leading-tight text-[11px] sm:text-xs">{{ p2.name }}{% if p2.status %} <span class="px-1 rounded bg-red-100 text-red-700 text-[9px] sm:text-[10px] font-bold" title="{{ p2.injury_note }}">{{ p2.status }}</span>{% endif %}</div>
                                         <div class="text-[10px] sm:text-xs text-gray-500 leading-tight">
-                                            {{ p2.team }} - {{ p2.position }}{% if p2.opponent and p2.opponent != '---' %} @{{ p2.opponent }}{% endif %}{% if p2.game_clock %} <span class="font-bold text-red-600">{{ p2.game_clock }}</span>{% endif %}
+                                            {{ p2.team }} - {{ p2.position }}{% if p2.opponent %} {{ p2.opponent }}{% endif %}{% if p2.game_state == 'in' %} <span class="font-bold text-red-600">{{ p2.game_detail }}</span>{% elif p2.game_detail %} <span class="text-gray-400">{{ p2.game_detail }}</span>{% endif %}
                                         </div>
                                     {% endif %}
                                 </td>

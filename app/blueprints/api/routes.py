@@ -5,6 +5,14 @@ from app import limiter, cache
 from app.services.yahoo_service import YahooService
 from app.services.bracket_service import BracketService
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date
+from app.services.nfl_games import annotate, fetch_week_games, starter_progress
+from app.services.yahoo_service import nfl_season_for
+
+
+def week_games(week):
+    """ESPN game state by team for a week of this season (no Yahoo calls)."""
+    return fetch_week_games(nfl_season_for(date.today()), week)
 
 
 @cache.memoize(timeout=30)
@@ -56,6 +64,9 @@ def get_complete_bracket():
         if current_week >= final_week:
             weeks_to_fetch.append(final_week)  # Fetch Final if it has started
 
+        # Starters left to play / playing now, per team, for the live week
+        progress = {}
+
         # Fetch scoreboards for ALL relevant weeks and update bracket incrementally
         for week in weeks_to_fetch:
             scoreboard = yahoo.get_scoreboard(week)
@@ -64,7 +75,10 @@ def get_complete_bracket():
                 # in one call. Yahoo shows 0 team points for teams with no Yahoo
                 # playoff matchup (all 6 in 2025), so team totals can't be used.
                 rosters = yahoo.get_team_rosters([t['team_id'] for t in waffle_teams], week)
+                games = week_games(week) if week == current_week else {}
                 for tid, roster in rosters.items():
+                    if games:
+                        progress[tid] = starter_progress(annotate(roster['players'], games))
                     scoreboard['team_scores'][tid] = {
                         'team_id': tid,
                         'points': sum(p['points'] for p in roster.get('players', [])
@@ -85,6 +99,7 @@ def get_complete_bracket():
             'current_week': current_week,
             'bracket_status': bracket_status,
             'standings': standings,
+            'progress': progress,
         }
 
     except Exception as e:
@@ -104,7 +119,8 @@ def refresh_bracket():
         return render_template(
             'components/bracket.html',
             bracket=data['bracket'],
-            bracket_status=data['bracket_status']
+            bracket_status=data['bracket_status'],
+            progress=data.get('progress', {}),
         )
 
     except Exception as e:
@@ -150,6 +166,8 @@ def team_details(team_id):
 
         # On demand, cached per team and week
         roster = g.yahoo_service.get_team_roster(team_id, current_week)
+        if roster:
+            annotate(roster['players'], week_games(current_week))
 
         # Find team in standings
         team = next((t for t in standings if t['team_id'] == team_id), None)
@@ -217,6 +235,11 @@ def matchup_details(round_name, matchup_index):
         team1_roster = g.yahoo_service.get_team_roster(team1_id, week)
         team2_roster = g.yahoo_service.get_team_roster(team2_id, week)
 
+        games = week_games(week)
+        for roster in (team1_roster, team2_roster):
+            if roster:
+                annotate(roster['players'], games)
+
         # Override roster names with actual team names from matchup
         if team1_roster:
             team1_roster['name'] = matchup['team1']['name']
@@ -253,7 +276,12 @@ def matchup_details(round_name, matchup_index):
             'week': week,
             'game_status': game_status,
             'team1_points': team1_points or 0.0,
-            'team2_points': team2_points or 0.0
+            'team2_points': team2_points or 0.0,
+            # Only meaningful while the week is being played
+            'team1_progress': starter_progress(team1_roster['players'])
+            if game_status == 'live' and team1_roster else None,
+            'team2_progress': starter_progress(team2_roster['players'])
+            if game_status == 'live' and team2_roster else None,
         }
 
         return render_template(

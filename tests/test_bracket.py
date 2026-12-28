@@ -35,3 +35,23 @@ def test_better_qf_loser_plays_seed_1_and_sf_losers_meet_in_final():
         b, _scores(16, {'3': 80, '2': 110, '5': 120, '1': 70}), current_week=17)
     final = b['rounds']['finals']['matchup']
     assert {final['team1']['team_id'], final['team2']['team_id']} == {'3', '1'}
+
+
+def test_bracket_shows_current_round_first_with_players_left():
+    from flask import render_template
+    from app import create_app
+    svc = BracketService()
+    b = svc.create_bracket_structure(_teams(), current_week=17)
+    b = svc.update_bracket_with_results(
+        b, _scores(15, {'3': 90, '6': 120, '4': 130, '5': 100}), current_week=17)
+    b = svc.update_bracket_with_results(
+        b, _scores(16, {'3': 80, '2': 110, '5': 120, '1': 70}), current_week=17)
+    status = svc.get_bracket_status(b, 17)
+    with create_app().test_request_context():
+        html = render_template('components/bracket.html', bracket=b, bracket_status=status,
+                               progress={'3': {'left': 4, 'live': 2}})
+    assert 'SYRUP SHOWDOWN' in html
+    finals = html.index('SYRUP SHOWDOWN')
+    assert 'order-first' in html[html.rindex('<div', 0, finals) - 400:finals]
+    assert '4 yet to play, 2 playing' in html
+    assert '\U0001F4A7' not in html  # syrup, not water

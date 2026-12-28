@@ -87,7 +87,10 @@ def roster_from_players(team_id, week, roster_data) -> Dict:
                 'position': to_str(player.display_position) if hasattr(player, 'display_position') else 'N/A',
                 'team': to_str(player.editorial_team_abbr) if hasattr(player, 'editorial_team_abbr') else 'N/A',
                 'selected_position': selected_position,
-                'points': player_points
+                'points': player_points,
+                # Injury designation (Q, D, O, IR...) and note; '' when healthy
+                'status': to_str(getattr(player, 'status', None)),
+                'injury_note': to_str(getattr(player, 'injury_note', None)),
             })
 
     # Sort players: starters in lineup order, then bench
