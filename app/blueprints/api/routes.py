@@ -6,13 +6,20 @@ from app.services.yahoo_service import YahooService
 from app.services.bracket_service import BracketService
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
-from app.services.nfl_games import annotate, fetch_week_games, starter_progress
+from app.services.lineup import pair_lineups, starter_points, starters, team_progress
+from app.services.nfl_games import annotate, fetch_week_games
+from app.services.projections import annotate_projections, fetch_projections
 from app.services.yahoo_service import nfl_season_for
 
 
 def week_games(week):
     """ESPN game state by team for a week of this season (no Yahoo calls)."""
     return fetch_week_games(nfl_season_for(date.today()), week)
+
+
+def week_projections(week):
+    """Projected points by player for a week of this season (no Yahoo calls)."""
+    return fetch_projections(nfl_season_for(date.today()), week)
 
 
 @cache.memoize(timeout=30)
@@ -64,7 +71,7 @@ def get_complete_bracket():
         if current_week >= final_week:
             weeks_to_fetch.append(final_week)  # Fetch Final if it has started
 
-        # Starters left to play / playing now, per team, for the live week
+        # Live week only, per team: starters left, playing now, projected total
         progress = {}
 
         # Fetch scoreboards for ALL relevant weeks and update bracket incrementally
@@ -76,13 +83,14 @@ def get_complete_bracket():
                 # playoff matchup (all 6 in 2025), so team totals can't be used.
                 rosters = yahoo.get_team_rosters([t['team_id'] for t in waffle_teams], week)
                 games = week_games(week) if week == current_week else {}
+                projected = week_projections(week) if games else {}
                 for tid, roster in rosters.items():
                     if games:
-                        progress[tid] = starter_progress(annotate(roster['players'], games))
+                        annotate_projections(annotate(roster['players'], games), projected)
+                        progress[tid] = team_progress(roster['players'])
                     scoreboard['team_scores'][tid] = {
                         'team_id': tid,
-                        'points': sum(p['points'] for p in roster.get('players', [])
-                                      if p.get('selected_position') != 'BN'),
+                        'points': starter_points(roster.get('players', [])),
                         'week': week,
                     }
                 # Update bracket with this week's results
@@ -175,7 +183,8 @@ def team_details(team_id):
         return render_template(
             'components/team_details.html',
             team=team,
-            roster=roster
+            roster=roster,
+            roster_total=starter_points(roster['players']) if roster else 0.0
         )
 
     except Exception as e:
@@ -235,10 +244,13 @@ def matchup_details(round_name, matchup_index):
         team1_roster = g.yahoo_service.get_team_roster(team1_id, week)
         team2_roster = g.yahoo_service.get_team_roster(team2_id, week)
 
+        # Projections and players left only make sense while the week is played
+        is_current = week == data['current_week'] and not matchup.get('loser')
         games = week_games(week)
+        projected = week_projections(week) if is_current else {}
         for roster in (team1_roster, team2_roster):
             if roster:
-                annotate(roster['players'], games)
+                annotate_projections(annotate(roster['players'], games), projected)
 
         # Override roster names with actual team names from matchup
         if team1_roster:
@@ -250,20 +262,23 @@ def matchup_details(round_name, matchup_index):
         def calculate_total(roster):
             if not roster or 'players' not in roster:
                 return 0.0
-            return sum(p['points'] for p in roster['players'] if p['selected_position'] != 'BN')
+            return starter_points(roster['players'])
 
         team1_points = calculate_total(team1_roster)
         team2_points = calculate_total(team2_roster)
 
         # Determine game status
         current_week = data['current_week']
-        has_scores = team1_points > 0 or team2_points > 0
+        started = team1_points > 0 or team2_points > 0 or any(
+            p.get('game_state') in ('in', 'post')
+            for r in (team1_roster, team2_roster) if r for p in starters(r['players']))
 
         # Game status: 'final', 'live', or 'unstarted'
         if current_week and week:
-            if current_week > week:
+            # A loser is only set once Yahoo marks the week's games finished
+            if current_week > week or matchup.get('loser'):
                 game_status = 'final'
-            elif current_week == week and has_scores:
+            elif current_week == week and started:
                 game_status = 'live'
             else:
                 game_status = 'unstarted'
@@ -277,18 +292,19 @@ def matchup_details(round_name, matchup_index):
             'game_status': game_status,
             'team1_points': team1_points or 0.0,
             'team2_points': team2_points or 0.0,
-            # Only meaningful while the week is being played
-            'team1_progress': starter_progress(team1_roster['players'])
-            if game_status == 'live' and team1_roster else None,
-            'team2_progress': starter_progress(team2_roster['players'])
-            if game_status == 'live' and team2_roster else None,
+            'team1_progress': team_progress(team1_roster['players'])
+            if is_current and games and team1_roster else None,
+            'team2_progress': team_progress(team2_roster['players'])
+            if is_current and games and team2_roster else None,
         }
 
         return render_template(
             'components/matchup_details.html',
             matchup=matchup_data,
             team1_roster=team1_roster,
-            team2_roster=team2_roster
+            team2_roster=team2_roster,
+            rows=pair_lineups(team1_roster['players'], team2_roster['players'])
+            if team1_roster and team2_roster else None
         )
 
     except Exception as e:

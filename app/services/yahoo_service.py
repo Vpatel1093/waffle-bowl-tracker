@@ -6,6 +6,7 @@ from typing import List, Dict, Optional
 from yfpy.query import YahooFantasySportsQuery
 from flask import current_app
 from app import cache
+from app.services.lineup import starter_points
 
 logger = logging.getLogger(__name__)
 
@@ -448,8 +449,7 @@ class YahooService:
         roster = self.get_team_roster(team_id, week)
         if not roster:
             return None
-        points = sum(p['points'] for p in roster.get('players', [])
-                     if p.get('selected_position') != 'BN')
+        points = starter_points(roster.get('players', []))
         return {'team_id': str(team_id), 'name': roster.get('name', f'Team {team_id}'),
                 'points': points, 'week': week}
 

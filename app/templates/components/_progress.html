@@ -1,0 +1,12 @@
+{# "8 yet to play, 1 empty" for a team's live week. pr = team_progress(). #}
+{% macro progress_text(pr) -%}
+    {%- if pr.left or pr.live -%}
+        {%- set parts = [] -%}
+        {%- if pr.left %}{% set _ = parts.append(pr.left ~ ' yet to play') %}{% endif -%}
+        {%- if pr.live %}{% set _ = parts.append(pr.live ~ ' playing') %}{% endif -%}
+        {%- if pr.empty %}{% set _ = parts.append(pr.empty ~ ' empty') %}{% endif -%}
+        {{ parts|join(', ') }}
+    {%- else -%}
+        All starters done
+    {%- endif -%}
+{%- endmacro %}

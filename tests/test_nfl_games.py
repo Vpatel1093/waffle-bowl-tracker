@@ -1,6 +1,7 @@
 from types import SimpleNamespace as NS
 
-from app.services.nfl_games import annotate, parse_scoreboard, starter_progress
+from app.services.nfl_games import annotate, parse_scoreboard
+from app.services.lineup import team_progress
 from app.services.yahoo_service import roster_from_players
 
 
@@ -24,7 +25,7 @@ SCOREBOARD = {'events': [
 
 def test_parse_scoreboard_maps_both_teams():
     games = parse_scoreboard(SCOREBOARD)
-    assert games['GB'] == {'state': 'post', 'detail': 'Final', 'opponent': '@ CHI'}
+    assert games['GB'] == {'state': 'post', 'detail': 'Final', 'opponent': '@ CHI', 'remaining': 0}
     assert games['CHI']['opponent'] == 'vs GB'
     assert games['WSH']['state'] == 'in'
     assert parse_scoreboard({}) == {}
@@ -44,11 +45,12 @@ def test_annotate_uses_yahoo_abbreviations_and_marks_byes():
     assert players[3]['opponent'] == ''
 
 
-def test_starter_progress_skips_bench_and_ir():
+def test_team_progress_skips_bench_and_ir():
     games = parse_scoreboard(SCOREBOARD)
     players = [_p('GB', 'QB'), _p('WSH', 'RB'), _p('NYG', 'WR'), _p('NYG', 'BN'), _p('NYG', 'IR')]
     annotate(players, games)
-    assert starter_progress(players) == {'left': 1, 'live': 1}
+    progress = team_progress(players)
+    assert (progress['left'], progress['live']) == (1, 1)
 
 
 def test_roster_keeps_injury_status():
@@ -68,3 +70,17 @@ def test_kickoff_is_short_eastern_time():
     games = parse_scoreboard(SCOREBOARD)
     assert games['DET']['detail'] == 'Mon 8:15p'
     assert games['GB']['detail'] == 'Final'
+
+
+def test_share_of_game_remaining():
+    def remaining(state, period, clock):
+        event = _event(state, '', 'SF', 'PHI')
+        event['status'].update(period=period, clock=clock)
+        return parse_scoreboard({'events': [event]})['SF']['remaining']
+
+    assert remaining('pre', 0, 0) == 1
+    assert remaining('in', 1, 900) == 1
+    assert remaining('in', 2, 0) == 0.5  # halftime
+    assert remaining('in', 4, 450) == 0.125
+    assert remaining('in', 5, 600) == 0  # overtime
+    assert remaining('post', 4, 0) == 0

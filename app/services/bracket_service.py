@@ -372,6 +372,10 @@ class BracketService:
         sf_week = bracket['rounds']['semifinals']['week']
         final_week = bracket['rounds']['finals']['week']
 
+        # Yahoo's current_week stays on the final week after the season ends, so
+        # a decided final also means the bracket is complete.
+        final_decided = bool(bracket['rounds']['finals']['matchup'].get('loser'))
+
         if current_week < qf_week:
             status = 'upcoming'
             message = f"Waffle Bowl starts Week {qf_week}"
@@ -384,7 +388,7 @@ class BracketService:
             status = 'active'
             message = "Semifinals in progress"
             current_round = 'semifinals'
-        elif current_week == final_week:
+        elif current_week == final_week and not final_decided:
             status = 'active'
             message = "🧇 WAFFLE BOWL FINAL - Last place on the line!"
             current_round = 'finals'

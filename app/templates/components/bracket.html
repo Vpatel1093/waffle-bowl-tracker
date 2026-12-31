@@ -1,8 +1,10 @@
 <!-- Waffle Bowl Bracket Component -->
+{% from "components/_progress.html" import progress_text %}
 {% macro left_to_play(team, round_name) -%}
     {%- set pr = progress.get(team.team_id) if progress and team and bracket_status and bracket_status.current_round == round_name and bracket_status.status == 'active' else none -%}
     {%- if pr -%}
-        <div class="text-xs {% if pr.left or pr.live %}text-amber-700{% else %}text-gray-500{% endif %}">{% if pr.left or pr.live %}{{ pr.left }} yet to play{% if pr.live %}, {{ pr.live }} playing{% endif %}{% else %}All starters done{% endif %}</div>
+        <div class="text-xs {% if pr.left or pr.live %}text-amber-700{% else %}text-gray-500{% endif %}">{{ progress_text(pr) }}</div>
+        {% if pr.projected is not none and pr.projected is defined %}<div class="text-xs text-gray-500">Projected {{ "%.1f"|format(pr.projected) }}</div>{% endif %}
     {%- endif -%}
 {%- endmacro %}
 {% macro syrup_watch(team, other, week, round_name) -%}
@@ -178,7 +180,7 @@
                             <span>THE SYRUP SHOWDOWN</span>
                             <span class="text-sm sm:text-xl ml-1 sm:ml-2">Week {{ bracket.rounds.finals.week }}</span>
                         </h3>
-                        {% if bracket_status and bracket_status.current_round == 'finals' %}
+                        {% if bracket_status and bracket_status.current_round == 'finals' and bracket_status.status == 'active' %}
                             <span class="px-2 sm:px-3 py-0.5 sm:py-1 bg-red-100 text-red-800 text-xs sm:text-sm font-semibold rounded-full whitespace-nowrap">
                                 LIVE
                             </span>

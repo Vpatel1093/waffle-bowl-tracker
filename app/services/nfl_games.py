@@ -39,8 +39,17 @@ def kickoff_label(iso_utc: str) -> str:
     return f"{t:%a} {t.hour % 12 or 12}:{t:%M}{'a' if t.hour < 12 else 'p'}"
 
 
+def share_remaining(status: Dict) -> float:
+    """Share of a game still to be played: 1 before kickoff, 0 when final or in OT."""
+    state = status.get('type', {}).get('state')
+    if state != 'in':
+        return 1 if state == 'pre' else 0
+    seconds = (4 - (status.get('period') or 1)) * 900 + (status.get('clock') or 0)
+    return 0 if (status.get('period') or 1) > 4 else min(1, seconds / 3600)
+
+
 def parse_scoreboard(data: Dict) -> Dict[str, Dict]:
-    """ESPN scoreboard JSON -> {team abbr: {state, detail, opponent}}.
+    """ESPN scoreboard JSON -> {team abbr: {state, detail, opponent, remaining}}.
 
     state is ESPN's 'pre', 'in' or 'post'. detail is short enough for one
     phone line: kickoff ('Sun 1:00p'), clock ('4:12 - 3rd') or 'Final'.
@@ -59,7 +68,8 @@ def parse_scoreboard(data: Dict) -> Dict[str, Dict]:
             if team:
                 games[team] = {'state': state,
                                'detail': detail,
-                               'opponent': opponent}
+                               'opponent': opponent,
+                               'remaining': share_remaining(event.get('status', {}))}
     return games
 
 
@@ -76,7 +86,7 @@ def fetch_week_games(season: int, week: int) -> Dict[str, Dict]:
 
 
 def annotate(players: List[Dict], games: Dict[str, Dict]) -> List[Dict]:
-    """Add game_state, game_detail and opponent to each player, in place.
+    """Add game_state, game_detail, game_remaining and opponent, in place.
 
     game_state is 'pre', 'in', 'post', or 'none' (bye, or no ESPN data).
     """
@@ -84,12 +94,6 @@ def annotate(players: List[Dict], games: Dict[str, Dict]) -> List[Dict]:
         game = games.get(espn_abbr(p.get('team')))
         p['game_state'] = game['state'] if game else 'none'
         p['game_detail'] = game['detail'] if game else ''
+        p['game_remaining'] = game['remaining'] if game else 0
         p['opponent'] = game['opponent'] if game else ''
     return players
-
-
-def starter_progress(players: List[Dict]) -> Dict[str, int]:
-    """Starters still to play and playing now."""
-    starters = [p for p in players if p.get('selected_position') not in ('BN', 'IR')]
-    return {'left': sum(p.get('game_state') == 'pre' for p in starters),
-            'live': sum(p.get('game_state') == 'in' for p in starters)}

@@ -12,6 +12,7 @@ def test_team_points_reuse_cached_roster_and_skip_bench():
             {'selected_position': 'QB', 'points': 20.5},
             {'selected_position': 'WR', 'points': 10.0},
             {'selected_position': 'BN', 'points': 30.0},
+            {'selected_position': 'IR', 'points': 12.0},
         ]}
 
     svc.get_team_roster = fake_roster

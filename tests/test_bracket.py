@@ -98,3 +98,40 @@ def test_live_lower_score_gets_syrup_watch():
                                bracket_status=svc.get_bracket_status(b, 16), progress={})
     # Lower score in each live semifinal: T3 (80 < 110) and T1 (70 < 120).
     assert html.count('Syrup Watch') == 2
+
+
+def _played_through_final(final_status):
+    svc = BracketService()
+    b = svc.create_bracket_structure(_teams(), current_week=17)
+    for week, pts in [(15, {'3': 90, '6': 120, '4': 130, '5': 100}),
+                      (16, {'3': 80, '2': 110, '5': 120, '1': 70}),
+                      (17, {'3': 95, '1': 88})]:
+        scores = _scores(week, pts)
+        if week == 17:
+            scores['matchups'][0]['status'] = final_status
+        b = svc.update_bracket_with_results(b, scores, current_week=17)
+    return b, svc.get_bracket_status(b, 17)
+
+
+def _render(b, status):
+    from flask import render_template
+    from app import create_app
+    with create_app().test_request_context():
+        return render_template('components/bracket.html', bracket=b, bracket_status=status,
+                               progress={'3': {'left': 0, 'live': 0, 'empty': 0, 'projected': None}})
+
+
+def test_final_is_complete_while_yahoo_still_says_week_17():
+    # Yahoo's current_week stays on 17 after the season ends.
+    b, status = _played_through_final('postevent')
+    assert status['status'] == 'complete'
+    assert 'T1' in status['message']
+    html = _render(b, status)
+    assert 'LIVE' not in html and 'DROWNED IN SYRUP' in html
+
+
+def test_final_is_live_until_the_games_end():
+    b, status = _played_through_final('midevent')
+    assert status['status'] == 'active'
+    html = _render(b, status)
+    assert 'LIVE' in html and 'DROWNED IN SYRUP' not in html
