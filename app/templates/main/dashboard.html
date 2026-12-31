@@ -10,16 +10,13 @@
             <div class="flex-1">
                 <h1 class="text-2xl sm:text-4xl font-bold text-gray-900 flex items-center">
                     <span class="mr-2">🧇</span>
-                    <span>Waffle Bowl <span id="current-year"></span></span>
+                    <span>Waffle Bowl {{ season }}</span>
                 </h1>
                 <p class="text-amber-700 font-semibold mt-1 sm:mt-2 text-sm sm:text-base">The battle to avoid last place! 🍯</p>
                 <p class="text-gray-500 text-xs sm:text-sm mt-0.5 sm:mt-1 italic">"Scattered, smothered, covered... and last place"</p>
             </div>
             <div class="flex flex-col items-end gap-1">
-                <div class="text-xs text-gray-500">Updated <span id="last-update" class="font-semibold text-gray-900">now</span></div>
-                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
-                    <span class="animate-pulse mr-1">●</span> Live
-                </span>
+                <div class="text-xs text-gray-500">Updated <span id="last-update" class="font-semibold text-gray-900">...</span></div>
             </div>
         </div>
     </div>
@@ -119,24 +116,14 @@
 
 {% block extra_js %}
 <script>
-    // Set current year
-    document.getElementById('current-year').textContent = new Date().getFullYear();
-
-    // Update last update time
-    function updateTime() {
-        const now = new Date();
-        const timeStr = now.toLocaleTimeString('en-US', {
-            hour: 'numeric',
-            minute: '2-digit'
-        });
-        document.getElementById('last-update').textContent = timeStr;
-    }
-
-    // Initial update
-    updateTime();
-
-    // Update time every minute
-    setInterval(updateTime, 60000);
+    // Show when the scores were last read from Yahoo, not the viewer's clock
+    document.body.addEventListener('htmx:afterSwap', function() {
+        const stamp = document.querySelector('#bracket-container [data-as-of]');
+        if (!stamp) return;
+        const time = new Date(Number(stamp.dataset.asOf) * 1000);
+        document.getElementById('last-update').textContent =
+            time.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    });
 
     // Show team modal
     function showTeamModal(teamId) {

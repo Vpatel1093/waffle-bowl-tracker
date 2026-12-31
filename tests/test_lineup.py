@@ -37,7 +37,7 @@ def test_progress_blends_points_and_projections():
     players = [_p('done', 'QB', 25.0, 'post', 18.0), _p('late', 'WR', 3.0, 'in', 12.0, 0.25),
                _p('early', 'WR', 6.0, 'in', 12.0, 0.75), _p('next', 'RB', 0.0, 'pre', 10.0),
                _p('unknown', 'RB', 0.0, 'pre'), _p('bench', 'BN', 0.0, 'pre', 30.0)]
-    assert team_progress(players) == {'left': 2, 'live': 2, 'empty': 4,
+    assert team_progress(players) == {'left': 2, 'live': 2, 'done': 1, 'empty': 4,
                                       'projected': 25.0 + (3.0 + 3.0) + (6.0 + 9.0) + 10.0}
 
 

@@ -1,5 +1,5 @@
 """Flask application factory."""
-from flask import Flask, render_template
+from flask import Flask, render_template, request
 from flask_caching import Cache
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
@@ -9,7 +9,14 @@ from app.config import config
 
 # Initialize extensions
 cache = Cache()
-limiter = Limiter(key_func=get_remote_address)
+
+
+def client_ip():
+    """Visitor address. Behind Fly's proxy, remote_addr is the proxy for everyone."""
+    return request.headers.get('Fly-Client-IP') or get_remote_address()
+
+
+limiter = Limiter(key_func=client_ip)
 htmx = HTMX()
 
 # Application-level singleton services (initialized once, not per-request)

@@ -62,5 +62,17 @@ def team_progress(players: List[Dict]) -> Dict:
     has_projection = any(p.get('projected') is not None for p in pending)
     return {'left': sum(p.get('game_state') == 'pre' for p in lineup),
             'live': sum(p.get('game_state') == 'in' for p in lineup),
+            'done': sum(p.get('game_state') == 'post' for p in lineup),
             'empty': max(0, len(LINEUP) - len(lineup)),
             'projected': sum(map(expected_points, lineup)) if has_projection else None}
+
+
+def round_phase(progress: List[Dict]) -> str:
+    """Badge for the round being played, from its teams' team_progress()."""
+    if not progress:
+        return 'In Progress'  # no game data, so do not guess
+    if any(pr['live'] for pr in progress):
+        return 'LIVE'
+    if not any(pr['left'] for pr in progress):
+        return 'Games done'  # until Yahoo marks the week final
+    return 'In Progress' if any(pr['done'] for pr in progress) else 'Upcoming'

@@ -118,6 +118,7 @@ def _render(b, status):
     from app import create_app
     with create_app().test_request_context():
         return render_template('components/bracket.html', bracket=b, bracket_status=status,
+                               phase='LIVE',
                                progress={'3': {'left': 0, 'live': 0, 'empty': 0, 'projected': None}})
 
 

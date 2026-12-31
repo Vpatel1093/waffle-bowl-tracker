@@ -10,3 +10,8 @@
         All starters done
     {%- endif -%}
 {%- endmacro %}
+
+{# Badge for the round being played: green, or red only while games are on. #}
+{% macro phase_badge(phase) -%}
+    <span class="px-2 sm:px-3 py-0.5 sm:py-1 {% if phase == 'LIVE' %}bg-red-100 text-red-800{% elif phase == 'Upcoming' %}bg-gray-200 text-gray-700{% else %}bg-green-100 text-green-800{% endif %} text-xs sm:text-sm font-semibold rounded-full whitespace-nowrap">{{ phase }}</span>
+{%- endmacro %}

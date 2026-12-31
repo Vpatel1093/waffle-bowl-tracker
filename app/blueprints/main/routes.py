@@ -1,14 +1,16 @@
 """Main blueprint routes."""
+from datetime import date
 from flask import render_template, current_app, g
 from app.blueprints.main import main
 from app import limiter
 from app.services.hall_of_shame import losers_with_current_names
+from app.services.yahoo_service import nfl_season_for
 
 
 @main.route('/')
 def index():
     """Main dashboard - no login required!"""
-    return render_template('main/dashboard.html')
+    return render_template('main/dashboard.html', season=nfl_season_for(date.today()))
 
 
 @main.route('/about')

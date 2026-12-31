@@ -17,7 +17,7 @@
     {%- else -%}
     <div class="text-xs sm:text-sm whitespace-nowrap {% if p.game_state == 'in' %}text-amber-700 font-semibold{% else %}text-gray-900{% endif %}">{{ "%.1f"|format(p.points) if p.points is not none else '' }}</div>
     {%- endif -%}
-    {%- if p.projected is not none and p.projected is defined and p.game_state in ('pre', 'in') %}
+    {%- if p.projected is not none and p.projected is defined and p.game_state == 'pre' %}
     <div class="text-[10px] sm:text-xs text-gray-400 leading-tight">{{ "%.1f"|format(p.projected) }}</div>
     {%- endif %}
 {%- endmacro %}
@@ -41,7 +41,7 @@
                 {% if matchup.game_status == 'final' %}
                 <span class="px-2 py-0.5 bg-amber-100 text-amber-800 text-xs font-semibold rounded-full">Final</span>
                 {% elif matchup.game_status == 'live' %}
-                <span class="px-2 py-0.5 bg-yellow-100 text-yellow-800 text-xs font-semibold rounded-full animate-pulse">● In Progress</span>
+                <span class="px-2 py-0.5 bg-yellow-100 text-yellow-800 text-xs font-semibold rounded-full {% if matchup.phase == 'LIVE' %}animate-pulse{% endif %}">{% if matchup.phase == 'LIVE' %}● {% endif %}{{ matchup.phase or 'In Progress' }}</span>
                 {% else %}
                 <span class="px-2 py-0.5 bg-gray-100 text-gray-800 text-xs font-semibold rounded-full">Upcoming</span>
                 {% endif %}
@@ -55,7 +55,7 @@
                     </div>
                     {% if matchup.team1_progress %}
                     <div class="text-[10px] sm:text-xs {% if matchup.team1_progress.left or matchup.team1_progress.live %}text-amber-700{% else %}text-gray-500{% endif %}">{{ progress_text(matchup.team1_progress) }}</div>
-                    {% if matchup.team1_progress.projected is not none %}<div class="text-[10px] sm:text-xs text-gray-500">Projected {{ "%.1f"|format(matchup.team1_progress.projected) }}</div>{% endif %}
+                    {% if matchup.team1_progress.projected is not none %}<div class="text-[10px] sm:text-xs text-gray-500">Projected {{ "%.0f"|format(matchup.team1_progress.projected) }}</div>{% endif %}
                     {% endif %}
                 </div>
 
@@ -68,7 +68,7 @@
                     </div>
                     {% if matchup.team2_progress %}
                     <div class="text-[10px] sm:text-xs {% if matchup.team2_progress.left or matchup.team2_progress.live %}text-amber-700{% else %}text-gray-500{% endif %}">{{ progress_text(matchup.team2_progress) }}</div>
-                    {% if matchup.team2_progress.projected is not none %}<div class="text-[10px] sm:text-xs text-gray-500">Projected {{ "%.1f"|format(matchup.team2_progress.projected) }}</div>{% endif %}
+                    {% if matchup.team2_progress.projected is not none %}<div class="text-[10px] sm:text-xs text-gray-500">Projected {{ "%.0f"|format(matchup.team2_progress.projected) }}</div>{% endif %}
                     {% endif %}
                 </div>
             </div>
@@ -78,8 +78,8 @@
         <div>
             <div class="flex items-center justify-between mb-2">
                 <h5 class="font-semibold text-gray-900 text-sm">Starters</h5>
-                {% if (matchup.team1_progress and matchup.team1_progress.projected is not none) or (matchup.team2_progress and matchup.team2_progress.projected is not none) %}
-                <span class="text-[10px] sm:text-xs text-gray-400">Small gray number = projected</span>
+                {% if (matchup.team1_progress and matchup.team1_progress.left and matchup.team1_progress.projected is not none) or (matchup.team2_progress and matchup.team2_progress.left and matchup.team2_progress.projected is not none) %}
+                <span class="text-[10px] sm:text-xs text-gray-400">Gray number = pregame projection</span>
                 {% endif %}
             </div>
             <div class="max-h-96 overflow-y-auto overflow-x-auto">
@@ -112,9 +112,6 @@
                             </td>
                         </tr>
                         {% if rows.bench %}
-                            <tr class="bg-white">
-                                <td colspan="5" class="pt-3 pb-1 text-[10px] sm:text-xs font-semibold uppercase tracking-wide text-gray-500">Bench</td>
-                            </tr>
                             {% for row in rows.bench %}
                                 <tr class="bg-white opacity-60">{{ row_cells(row, false) }}</tr>
                             {% endfor %}

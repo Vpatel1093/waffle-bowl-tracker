@@ -1,10 +1,10 @@
 <!-- Waffle Bowl Bracket Component -->
-{% from "components/_progress.html" import progress_text %}
+{% from "components/_progress.html" import progress_text, phase_badge %}
 {% macro left_to_play(team, round_name) -%}
     {%- set pr = progress.get(team.team_id) if progress and team and bracket_status and bracket_status.current_round == round_name and bracket_status.status == 'active' else none -%}
     {%- if pr -%}
         <div class="text-xs {% if pr.left or pr.live %}text-amber-700{% else %}text-gray-500{% endif %}">{{ progress_text(pr) }}</div>
-        {% if pr.projected is not none and pr.projected is defined %}<div class="text-xs text-gray-500">Projected {{ "%.1f"|format(pr.projected) }}</div>{% endif %}
+        {% if pr.projected is not none and pr.projected is defined %}<div class="text-xs text-gray-500">Projected {{ "%.0f"|format(pr.projected) }}</div>{% endif %}
     {%- endif -%}
 {%- endmacro %}
 {% macro syrup_watch(team, other, week, round_name) -%}
@@ -18,6 +18,12 @@
 {%- endmacro %}
 <div class="space-y-4 sm:space-y-6">
     {% if bracket and bracket.teams %}
+        {% if as_of %}<span data-as-of="{{ as_of }}" hidden></span>{% endif %}
+        {% if stale %}
+        <div class="bg-yellow-50 border border-yellow-300 text-yellow-900 text-sm rounded-lg p-3 text-center mb-6">
+            Yahoo is not answering right now. These are the last scores we got.
+        </div>
+        {% endif %}
         <!-- Bracket Status -->
         {% if bracket_status %}
         <div class="bg-gradient-to-r from-amber-500 to-amber-600 rounded-lg shadow-md p-4 sm:p-6 text-white -mt-4 sm:-mt-6 -mx-4 sm:-mx-6 mb-4 sm:mb-6">
@@ -41,9 +47,7 @@
                             Quarterfinals - Week {{ bracket.rounds.quarterfinals.week }}
                         </h3>
                         {% if bracket_status and bracket_status.current_round == 'quarterfinals' %}
-                            <span class="px-2 sm:px-3 py-0.5 sm:py-1 bg-green-100 text-green-800 text-xs sm:text-sm font-semibold rounded-full whitespace-nowrap">
-                                In Progress
-                            </span>
+                            {{ phase_badge(phase or 'In Progress') }}
                         {% endif %}
                     </div>
 
@@ -124,9 +128,7 @@
                             Semifinals - Week {{ bracket.rounds.semifinals.week }}
                         </h3>
                         {% if bracket_status and bracket_status.current_round == 'semifinals' %}
-                            <span class="px-2 sm:px-3 py-0.5 sm:py-1 bg-green-100 text-green-800 text-xs sm:text-sm font-semibold rounded-full whitespace-nowrap">
-                                In Progress
-                            </span>
+                            {{ phase_badge(phase or 'In Progress') }}
                         {% endif %}
                     </div>
 
@@ -139,7 +141,7 @@
                                 </div>
 
                                 {% if matchup.team1 %}
-                                    <div class="flex items-center justify-between p-3 rounded bg-gray-50 mb-2">
+                                    <div class="flex items-center justify-between p-3 rounded {% if matchup.loser and matchup.loser.team_id == matchup.team1.team_id %}bg-red-50{% else %}bg-gray-50{% endif %} mb-2">
                                         <div>
                                             <div class="font-semibold">{{ matchup.team1.name }}{{ syrup_watch(matchup.team1, matchup.team2, bracket.rounds.semifinals.week, 'semifinals') }}</div>
                                             <div class="text-xs text-gray-500">Seed #{{ matchup.team1.waffle_seed }}</div>
@@ -155,7 +157,7 @@
                                     </div>
                                 {% endif %}
 
-                                <div class="flex items-center justify-between p-3 rounded bg-yellow-50 border border-yellow-200">
+                                <div class="flex items-center justify-between p-3 rounded {% if matchup.loser and matchup.loser.team_id == matchup.team2.team_id %}bg-red-50{% else %}bg-gray-50{% endif %}">
                                     <div>
                                         <div class="font-semibold">{{ matchup.team2.name }}{{ syrup_watch(matchup.team2, matchup.team1, bracket.rounds.semifinals.week, 'semifinals') }}</div>
                                         <div class="text-xs text-gray-500">Seed #{{ matchup.team2.waffle_seed }}</div>
@@ -181,9 +183,7 @@
                             <span class="text-sm sm:text-xl ml-1 sm:ml-2">Week {{ bracket.rounds.finals.week }}</span>
                         </h3>
                         {% if bracket_status and bracket_status.current_round == 'finals' and bracket_status.status == 'active' %}
-                            <span class="px-2 sm:px-3 py-0.5 sm:py-1 bg-red-100 text-red-800 text-xs sm:text-sm font-semibold rounded-full whitespace-nowrap">
-                                LIVE
-                            </span>
+                            {{ phase_badge(phase or 'In Progress') }}
                         {% endif %}
                     </div>
 
@@ -263,10 +263,8 @@
         <!-- No bracket data -->
         <div class="text-center py-12">
             <div class="text-6xl mb-4">🧇</div>
-            <h3 class="text-xl font-semibold text-gray-900 mb-2">No bracket data available</h3>
-            <p class="text-gray-600">
-                Make sure you've configured your LEAGUE_ID in the .env file and run the OAuth setup.
-            </p>
+            <h3 class="text-xl font-semibold text-gray-900 mb-2">Waiting on Yahoo for scores</h3>
+            <p class="text-gray-600">This can take a minute. The page keeps trying on its own.</p>
         </div>
     {% endif %}
 </div>
